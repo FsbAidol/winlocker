@@ -1,0 +1,100 @@
+{
+  "rarities": {
+    "blue": { "name": "Мил-спек", "color": "#4b69ff" },
+    "purple": { "name": "Раритет", "color": "#8847ff" },
+    "pink": { "name": "Запрещённый", "color": "#d32ce6" },
+    "red": { "name": "Засекреченный", "color": "#eb4b4b" },
+    "gold": { "name": "Золотой", "color": "#ffd700" }
+  },
+  "weapons": {
+    "ak47": {
+      "name": "AK-47", "short": "AK", "slot": "primary", "price": 2700,
+      "damage": 36, "mag": 30, "reserve": 90, "rpm": 600, "reload": 2.1,
+      "spread": 0.009, "recoil": 0.022, "range": 120, "auto": true,
+      "colors": { "body": "#6b4930", "accent": "#b98a52", "metal": "#272b2c" }
+    },
+    "m4a1": {
+      "name": "M4A1", "short": "M4", "slot": "primary", "price": 3100,
+      "damage": 33, "mag": 30, "reserve": 90, "rpm": 650, "reload": 2.0,
+      "spread": 0.007, "recoil": 0.016, "range": 120, "auto": true,
+      "colors": { "body": "#3f4a3c", "accent": "#77816b", "metal": "#252a29" }
+    },
+    "awp": {
+      "name": "AWP", "short": "AWP", "slot": "primary", "price": 4750,
+      "damage": 115, "mag": 10, "reserve": 30, "rpm": 45, "reload": 3.2,
+      "spread": 0.002, "recoil": 0.055, "range": 150, "auto": false,
+      "colors": { "body": "#4c5140", "accent": "#a89c72", "metal": "#202524" }
+    },
+    "usp": {
+      "name": "USP-S", "short": "USP", "slot": "secondary", "price": 200,
+      "damage": 35, "mag": 12, "reserve": 48, "rpm": 180, "reload": 1.5,
+      "spread": 0.006, "recoil": 0.012, "range": 80, "auto": false,
+      "colors": { "body": "#394443", "accent": "#7c8780", "metal": "#202625" }
+    },
+    "glock": {
+      "name": "Glock-18", "short": "GLOCK", "slot": "secondary", "price": 350,
+      "damage": 30, "mag": 20, "reserve": 60, "rpm": 400, "reload": 1.7,
+      "spread": 0.009, "recoil": 0.014, "range": 80, "auto": true,
+      "colors": { "body": "#4a4b43", "accent": "#85836c", "metal": "#272927" }
+    },
+    "deagle": {
+      "name": "Desert Eagle", "short": "DEAGLE", "slot": "secondary", "price": 700,
+      "damage": 63, "mag": 7, "reserve": 35, "rpm": 110, "reload": 1.8,
+      "spread": 0.008, "recoil": 0.035, "range": 90, "auto": false,
+      "colors": { "body": "#8b8270", "accent": "#c2b89c", "metal": "#333634" }
+    },
+    "knife": {
+      "name": "Нож", "short": "KNIFE", "slot": "knife", "price": 0,
+      "damage": 55, "mag": 1, "reserve": 0, "rpm": 120, "reload": 0,
+      "spread": 0, "recoil": 0.02, "range": 2.4, "auto": false,
+      "colors": { "body": "#3b2c25", "accent": "#c4c9c7", "metal": "#777f7d" }
+    }
+  },
+  "cases": [
+    {
+      "id": "classic",
+      "name": "Classic 1.6 Case",
+      "price": 100,
+      "description": "Классические раскраски для основного оружия и ножа.",
+      "items": [
+        { "id": "classic_neon", "weapon": "ak47", "name": "Neon Rider", "rarity": "blue", "chance": 30, "colors": { "body": "#24384f", "accent": "#39c6d6", "metal": "#20272c" } },
+        { "id": "classic_ocean", "weapon": "m4a1", "name": "Ocean Foam", "rarity": "purple", "chance": 25, "colors": { "body": "#e8e2d2", "accent": "#4b69ff", "metal": "#303638" } },
+        { "id": "classic_asiimov", "weapon": "awp", "name": "Asiimov", "rarity": "pink", "chance": 15, "colors": { "body": "#d8d8d8", "accent": "#eb4b4b", "metal": "#303638" } },
+        { "id": "classic_printstream", "weapon": "deagle", "name": "Printstream", "rarity": "red", "chance": 10, "colors": { "body": "#3b3b3b", "accent": "#eb4b4b", "metal": "#222526" } },
+        { "id": "classic_redline", "weapon": "ak47", "name": "Redline", "rarity": "red", "chance": 15, "colors": { "body": "#b62d35", "accent": "#f0d6b8", "metal": "#292b2c" } },
+        { "id": "classic_tiger", "weapon": "knife", "name": "Tiger Tooth", "rarity": "gold", "chance": 5, "colors": { "body": "#6b4a1f", "accent": "#ffd700", "metal": "#fff2a8" } }
+      ]
+    },
+    {
+      "id": "dust",
+      "name": "Dust Collection",
+      "price": 250,
+      "description": "Песчаные оттенки, вдохновлённые de_dust2.",
+      "items": [
+        { "id": "dust_strike", "weapon": "m4a1", "name": "Desert Strike", "rarity": "blue", "chance": 40, "colors": { "body": "#b89b6a", "accent": "#e2c98f", "metal": "#3b3830" } },
+        { "id": "dust_dune", "weapon": "awp", "name": "Sand Dune", "rarity": "purple", "chance": 25, "colors": { "body": "#c7a76d", "accent": "#8847ff", "metal": "#393831" } },
+        { "id": "dust_eagle", "weapon": "deagle", "name": "Desert Eagle", "rarity": "pink", "chance": 15, "colors": { "body": "#d5bd8a", "accent": "#d32ce6", "metal": "#3c3830" } },
+        { "id": "dust_ii", "weapon": "ak47", "name": "Dust II", "rarity": "red", "chance": 15, "colors": { "body": "#9b7045", "accent": "#eb4b4b", "metal": "#302c27" } },
+        { "id": "dust_storm", "weapon": "knife", "name": "Sandstorm", "rarity": "gold", "chance": 5, "colors": { "body": "#8c6a32", "accent": "#ffd700", "metal": "#fff0a6" } }
+      ]
+    },
+    {
+      "id": "knife",
+      "name": "Knife Case",
+      "price": 500,
+      "description": "Только ножи. Шанс золотого карамбит — 5%.",
+      "items": [
+        { "id": "knife_gamma", "weapon": "knife", "name": "Butterfly · Gamma Doppler", "rarity": "blue", "chance": 40, "colors": { "body": "#3b2c25", "accent": "#4b69ff", "metal": "#9fc5ff" } },
+        { "id": "knife_fade", "weapon": "knife", "name": "Butterfly · Fade", "rarity": "purple", "chance": 25, "colors": { "body": "#3b2c25", "accent": "#8847ff", "metal": "#d2b5ff" } },
+        { "id": "knife_doppler", "weapon": "knife", "name": "Karambit · Doppler", "rarity": "pink", "chance": 15, "colors": { "body": "#3b2c25", "accent": "#d32ce6", "metal": "#ffb5f4" } },
+        { "id": "knife_case", "weapon": "knife", "name": "Karambit · Case Hardened", "rarity": "red", "chance": 15, "colors": { "body": "#3b2c25", "accent": "#eb4b4b", "metal": "#c4c9c7" } },
+        { "id": "knife_diamond", "weapon": "knife", "name": "Karambit · Diamond", "rarity": "gold", "chance": 5, "colors": { "body": "#8c6a32", "accent": "#ffd700", "metal": "#fff2a8" } }
+      ]
+    }
+  ],
+  "maps": [
+    { "id": "de_dust2", "name": "de_dust2", "subtitle": "Пустынный плацдарм", "description": "Long A, туннель B и двойные двери мида.", "theme": "sand", "accent": "#d7b56d" },
+    { "id": "de_mirage", "name": "de_mirage", "subtitle": "Восточный город", "description": "Окно на миде, коннектор, тетрисы A и апартаменты B.", "theme": "mirage", "accent": "#d9c49a" },
+    { "id": "de_inferno", "name": "de_inferno", "subtitle": "Старый квартал", "description": "Банановая улица, бочки, арка и узкие плены A/B.", "theme": "inferno", "accent": "#c77b54" }
+  ]
+}

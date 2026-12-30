@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#282e22">
+  <title>GOLDSRC 1.6 // Tactical Arena</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <section id="lobby" class="screen lobby-screen">
+      <header class="topbar">
+        <div class="brand-block">
+          <div class="brand-mark">GS</div>
+          <div>
+            <div class="brand-title">GOLDSRC <span>1.6</span></div>
+            <div class="brand-subtitle">TACTICAL ARENA // LOCAL SERVER</div>
+          </div>
+        </div>
+        <nav class="main-nav" aria-label="Разделы лобби">
+          <button class="nav-button active" data-tab="play">Играть</button>
+          <button class="nav-button" data-tab="cases">Магазин / Кейсы</button>
+          <button class="nav-button" data-tab="inventory">Инвентарь <span id="inventory-count" class="nav-count">0</span></button>
+        </nav>
+        <div class="profile-strip">
+          <div class="profile-stat"><span class="label">CS COINS</span><strong id="profile-coins">1000</strong></div>
+          <div class="profile-stat"><span class="label">K / W</span><strong id="profile-stats">0 / 0</strong></div>
+          <div id="storage-status" class="storage-status">ПОДКЛЮЧЕНИЕ...</div>
+        </div>
+      </header>
+
+      <main class="lobby-main">
+        <section id="tab-play" class="tab-panel active">
+          <div class="section-heading">
+            <div><span class="eyebrow">DEPLOYMENT</span><h1>Выберите операцию</h1></div>
+            <div class="server-chip"><i></i> LOCAL SERVER ONLINE</div>
+          </div>
+          <div class="play-layout">
+            <div class="vgui-panel match-config">
+              <div class="panel-title">01 // РЕЖИМ</div>
+              <div class="segmented mode-switch">
+                <button data-mode="deathmatch">Deathmatch</button>
+                <button data-mode="bots" class="active">Боты 5v5</button>
+              </div>
+              <p id="mode-description" class="muted">Командный бой с возрождением. По умолчанию 5 на 5.</p>
+
+              <div class="panel-title">02 // КОМАНДА</div>
+              <div class="segmented team-switch">
+                <button data-team="CT" class="active"><span class="team-dot ct"></span> Контр-террористы</button>
+                <button data-team="T"><span class="team-dot t"></span> Террористы</button>
+              </div>
+
+              <div class="config-row">
+                <label>Сложность ботов
+                  <select id="difficulty">
+                    <option value="easy">Лёгкий</option>
+                    <option value="normal" selected>Нормальный</option>
+                    <option value="hard">Профессионал</option>
+                  </select>
+                </label>
+                <label>Ботов на команду
+                  <select id="bot-count">
+                    <option value="3">3</option>
+                    <option value="5" selected>5</option>
+                    <option value="7">7</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="panel-title">03 // ЛОАДАУТ</div>
+              <div class="config-row">
+                <label>Основное оружие
+                  <select id="loadout-primary"></select>
+                </label>
+                <label>Пистолет
+                  <select id="loadout-secondary"></select>
+                </label>
+              </div>
+              <div class="loadout-note">Экипированные скины из инвентаря автоматически появятся в руках.</div>
+              <div id="loadout-preview" class="loadout-preview" aria-live="polite"></div>
+            </div>
+
+            <div class="vgui-panel map-panel">
+              <div class="panel-title">04 // КАРТА</div>
+              <div id="map-cards" class="map-cards"></div>
+            </div>
+          </div>
+          <div class="deploy-bar">
+            <div class="deploy-summary"><span id="deploy-map">de_dust2</span><small id="deploy-mode">Боты 5v5 · CT · Нормальный</small></div>
+            <button id="deploy-button" class="btn btn-deploy">В БОЙ <span>CONNECT TO SERVER</span></button>
+          </div>
+        </section>
+
+        <section id="tab-cases" class="tab-panel">
+          <div class="section-heading">
+            <div><span class="eyebrow">SUPPLY DEPOT</span><h1>Магазин кейсов</h1></div>
+            <div class="balance-callout">Баланс: <strong id="cases-coins">1000</strong> CS Coins</div>
+          </div>
+          <div class="rarity-legend" id="rarity-legend"></div>
+          <div id="case-cards" class="case-cards"></div>
+          <div class="vgui-panel case-info">
+            <span class="panel-title">ПРАВИЛА ВЫПАДЕНИЯ</span>
+            <p>Каждый кейс имеет фиксированную таблицу шансов. Предмет автоматически добавляется в инвентарь, а скин можно экипировать на соответствующее оружие.</p>
+          </div>
+        </section>
+
+        <section id="tab-inventory" class="tab-panel">
+          <div class="section-heading">
+            <div><span class="eyebrow">PERSONAL LOADOUT</span><h1>Инвентарь</h1></div>
+            <div class="balance-callout">Экипировано: <strong id="equipped-count">0</strong></div>
+          </div>
+          <div class="inventory-toolbar">
+            <div id="inventory-filters" class="inventory-filters"></div>
+            <span class="muted">Нажмите «Экипировать», чтобы применить скин в матче.</span>
+          </div>
+          <div id="inventory-grid" class="inventory-grid"></div>
+        </section>
+      </main>
+      <footer class="lobby-footer"><span>GOLDSRC-inspired browser build</span><span>WASD · Мышь · B — закупка · Esc — пауза</span></footer>
+    </section>
+
+    <section id="game-screen" class="screen game-screen" hidden>
+      <canvas id="game-canvas"></canvas>
+      <div id="hud" class="hud">
+        <div id="crosshair" class="crosshair" aria-hidden="true">
+          <i class="ch-top"></i><i class="ch-right"></i><i class="ch-bottom"></i><i class="ch-left"></i><b></b>
+        </div>
+        <div id="hitmarker" class="hitmarker">×</div>
+        <div id="damage-hitmarker" class="damage-hitmarker">×</div>
+        <div id="damage-direction" class="damage-direction" hidden><i></i></div>
+        <div class="radar-panel hud-panel"><div class="hud-label">RADAR // <span id="radar-map">de_dust2</span></div><canvas id="radar" width="180" height="180"></canvas></div>
+        <div id="killfeed" class="killfeed"></div>
+        <div class="score-panel hud-panel"><span id="score-team-a">CT</span><strong id="score-value">0 : 0</strong><span id="score-team-b">T</span><small id="match-timer">05:00</small></div>
+        <div class="health-panel hud-panel">
+          <div class="health-row"><span class="health-icon">+</span><strong id="player-health">100</strong><span class="hud-label">HP</span></div>
+          <div class="health-row armor-row"><span class="health-icon">+</span><strong id="player-armor">0</strong><span class="hud-label">ARMOR</span></div>
+        </div>
+        <div class="ammo-panel hud-panel">
+          <div class="weapon-line"><div id="weapon-icon" class="weapon-icon" aria-hidden="true"></div><div id="weapon-name" class="weapon-name">AK-47</div></div>
+          <div id="hud-skin-name" class="hud-skin-name" hidden></div>
+          <div class="ammo-row"><strong id="ammo-mag">30</strong><span>/</span><span id="ammo-reserve">90</span></div>
+          <div id="match-money" class="match-money">$800</div>
+          <div id="reload-label" class="reload-label"></div>
+        </div>
+        <div id="scope-overlay" class="scope-overlay" hidden><i></i><b></b></div>
+        <div id="damage-overlay" class="damage-overlay"></div>
+        <div id="game-notice" class="game-notice"></div>
+        <div id="inspect-label" class="inspect-label" hidden>ОСМОТР ОРУЖИЯ · F — ВЕРНУТЬ</div>
+      </div>
+
+      <div id="click-to-play" class="center-overlay click-to-play">
+        <div class="vgui-panel overlay-card"><span class="eyebrow">READY TO DEPLOY</span><h2>Нажмите для захвата мыши</h2><p>WASD — движение · ЛКМ — огонь · F — осмотр · B — закупка</p><button id="lock-button" class="btn">ПОДКЛЮЧИТЬСЯ</button></div>
+      </div>
+
+      <div id="pause-menu" class="center-overlay" hidden>
+        <div class="vgui-panel overlay-card"><span class="eyebrow">GAME PAUSED</span><h2>Пауза</h2><p>Матч приостановлен. Мышь освобождена.</p><button id="resume-button" class="btn">Продолжить</button><button id="pause-exit-button" class="btn btn-secondary">Выйти в лобби</button></div>
+      </div>
+
+      <div id="buy-menu" class="center-overlay buy-overlay" hidden>
+        <div class="vgui-panel buy-panel">
+          <div class="buy-header"><div><span class="eyebrow">PURCHASE MENU</span><h2>Закупка</h2></div><div class="buy-money">Деньги: <strong id="buy-money">$800</strong></div><button id="buy-close" class="icon-button">×</button></div>
+          <div class="buy-help">Выберите предмет мышью. B или Esc — закрыть.</div>
+          <div id="buy-categories" class="buy-categories"></div>
+        </div>
+      </div>
+
+      <div id="death-screen" class="center-overlay death-overlay" hidden><div><span class="eyebrow">YOU DIED</span><h2>Вас элиминировали</h2><p>Возрождение через <strong id="respawn-count">4</strong>...</p><small>+5 CS Coins за участие</small></div></div>
+
+      <div id="match-end" class="center-overlay" hidden>
+        <div class="vgui-panel overlay-card match-end-card"><span id="match-result-eyebrow" class="eyebrow">MATCH COMPLETE</span><h2 id="match-result">ПОБЕДА</h2><div id="match-result-stats" class="result-stats"></div><p id="match-reward"></p><button id="restart-button" class="btn">Ещё матч</button><button id="match-exit-button" class="btn btn-secondary">В лобби</button></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="case-modal" class="modal-backdrop" hidden>
+    <div class="case-modal vgui-panel">
+      <div class="case-modal-header"><div><span class="eyebrow">CASE OPENING</span><h2 id="case-modal-title">Classic 1.6 Case</h2></div><button id="case-close" class="icon-button" hidden>×</button></div>
+      <div id="roulette-viewport" class="roulette-viewport"><div id="roulette-strip" class="roulette-strip"></div><div class="roulette-marker"></div></div>
+      <div id="roulette-status" class="roulette-status">Открываем кейс...</div>
+      <div id="case-result" class="case-result" hidden></div>
+      <div class="case-modal-actions"><button id="case-again" class="btn" hidden>Открыть ещё</button><button id="case-to-inventory" class="btn btn-secondary" hidden>В инвентарь</button></div>
+    </div>
+  </div>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  <script type="module" src="js/lobby.js"></script>
+</body>
+</html>

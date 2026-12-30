@@ -1,0 +1,9 @@
+# Local player data
+/data/user_db.json
+/data/user_db.json.lock
+/data/.user_db_*
+
+# Dependencies and test artifacts
+/node_modules/
+/package-lock.json
+/.DS_Store

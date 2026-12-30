@@ -1,0 +1,18 @@
+{
+  "name": "goldsrc-tactical-arena",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser GoldSrc-inspired arena with procedural maps, bots and local profile persistence",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check:js": "node tests/js-syntax.js",
+    "check:php": "node tests/php-syntax.js",
+    "check": "npm run check:js && npm run check:php"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0",
+    "php-parser": "3.2.5",
+    "three": "0.160.0"
+  }
+}

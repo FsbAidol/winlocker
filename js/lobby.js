@@ -342,6 +342,7 @@ function resetMatchOverlays() {
   $('click-to-play').hidden = true;
   $('crosshair').hidden = false;
   $('damage-overlay').style.opacity = '0';
+  $('inspect-label').hidden = true;
   $('damage-hitmarker').classList.remove('active');
   $('hitmarker').classList.remove('active');
   $('game-notice').classList.remove('show');

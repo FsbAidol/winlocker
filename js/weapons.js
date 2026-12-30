@@ -6,8 +6,10 @@ export class SoundFX {
   constructor() {
     this.context = null;
     this.master = null;
+    this.noiseBuffer = null;
     this.timers = new Set();
     this.disposed = false;
+    this.stepSide = 1;
   }
 
   later(callback, delay) {
@@ -34,22 +36,20 @@ export class SoundFX {
     }
     this.context = null;
     this.master = null;
+    this.noiseBuffer = null;
   }
 
   ensure() {
-    if (this.disposed) return null;
+    if (this.disposed || typeof window === 'undefined') return null;
     try {
       if (!this.context || this.context.state === 'closed') {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextClass) {
-          this.context = null;
-          this.master = null;
-          return null;
-        }
+        if (!AudioContextClass) return null;
         this.context = new AudioContextClass();
         this.master = this.context.createGain();
-        this.master.gain.value = 0.32;
+        this.master.gain.value = 0.28;
         this.master.connect(this.context.destination);
+        this.noiseBuffer = null;
       }
       if (this.context.state === 'suspended') {
         const result = this.context.resume();
@@ -57,67 +57,149 @@ export class SoundFX {
       }
       return this.context;
     } catch {
-      // Audio is optional; never let browser autoplay policy stop gameplay.
       this.context = null;
       this.master = null;
+      this.noiseBuffer = null;
       return null;
     }
   }
 
-  tone(frequency, duration, type = 'square', volume = 0.08, slide = 0) {
+  getNoiseBuffer(context) {
+    if (this.noiseBuffer) return this.noiseBuffer;
+    const length = Math.max(1, Math.floor(context.sampleRate * 1.2));
+    const buffer = context.createBuffer(1, length, context.sampleRate);
+    const data = buffer.getChannelData(0);
+    let smoothed = 0;
+    for (let i = 0; i < length; i += 1) {
+      const white = Math.random() * 2 - 1;
+      smoothed = smoothed * 0.72 + white * 0.28;
+      data[i] = white * 0.72 + smoothed * 0.28;
+    }
+    this.noiseBuffer = buffer;
+    return buffer;
+  }
+
+  route(node, pan = 0) {
+    if (!this.master) return;
+    if (pan && typeof this.context?.createStereoPanner === 'function') {
+      const panner = this.context.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, pan));
+      node.connect(panner);
+      panner.connect(this.master);
+    } else node.connect(this.master);
+  }
+
+  tone(frequency, duration, type = 'sine', volume = 0.08, slide = 0, pan = 0, delay = 0) {
     const context = this.ensure();
     if (!context) return;
     try {
+      const start = context.currentTime + delay;
       const oscillator = context.createOscillator();
       const gain = context.createGain();
       oscillator.type = type;
-      oscillator.frequency.setValueAtTime(frequency, context.currentTime);
-      if (slide) oscillator.frequency.exponentialRampToValueAtTime(Math.max(20, frequency + slide), context.currentTime + duration);
-      gain.gain.setValueAtTime(volume, context.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + duration);
-      oscillator.connect(gain); gain.connect(this.master);
-      oscillator.start(); oscillator.stop(context.currentTime + duration + 0.01);
+      oscillator.frequency.setValueAtTime(Math.max(20, frequency), start);
+      if (slide) oscillator.frequency.exponentialRampToValueAtTime(Math.max(20, frequency + slide), start + duration);
+      gain.gain.setValueAtTime(Math.max(0.0001, volume), start);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      oscillator.connect(gain);
+      this.route(gain, pan);
+      oscillator.start(start);
+      oscillator.stop(start + duration + 0.02);
     } catch {
-      // A denied or partially implemented AudioContext must not stop a shot.
+      // Audio is cosmetic and must never interrupt gameplay.
     }
   }
 
-  noise(duration = 0.08, volume = 0.15, cutoff = 1600) {
+  noise(duration = 0.08, volume = 0.15, cutoff = 1600, pan = 0, delay = 0, options = {}) {
     const context = this.ensure();
     if (!context) return;
     try {
-      const length = Math.max(1, Math.floor(context.sampleRate * duration));
-      const buffer = context.createBuffer(1, length, context.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < length; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+      const start = context.currentTime + delay;
       const source = context.createBufferSource();
-      source.buffer = buffer;
+      source.buffer = this.getNoiseBuffer(context);
       const filter = context.createBiquadFilter();
-      filter.type = 'lowpass'; filter.frequency.value = cutoff;
+      filter.type = options.type || 'lowpass';
+      filter.frequency.setValueAtTime(Math.max(40, cutoff), start);
+      if (options.endCutoff) filter.frequency.exponentialRampToValueAtTime(Math.max(40, options.endCutoff), start + duration);
+      filter.Q.value = options.q ?? 0.7;
       const gain = context.createGain();
-      gain.gain.setValueAtTime(volume, context.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + duration);
-      source.connect(filter); filter.connect(gain); gain.connect(this.master);
-      source.start(); source.stop(context.currentTime + duration);
+      gain.gain.setValueAtTime(Math.max(0.0001, volume), start);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      source.connect(filter);
+      filter.connect(gain);
+      this.route(gain, pan);
+      source.start(start, Math.random() * 0.2);
+      source.stop(start + duration + 0.01);
     } catch {
       // Sound is cosmetic; gameplay continues if Web Audio is unavailable.
     }
   }
 
-  shot(weapon = 'ak47', suppressed = false, volume = 1) {
+  shot(weapon = 'ak47', suppressed = false, volume = 1, pan = 0) {
     const heavy = weapon === 'awp' || weapon === 'deagle';
-    const duration = heavy ? 0.16 : 0.085;
-    this.noise(duration, (suppressed ? 0.055 : heavy ? 0.32 : 0.22) * volume, suppressed ? 650 : heavy ? 1300 : 1900);
-    this.tone(heavy ? 72 : 105, duration, 'sawtooth', (suppressed ? 0.025 : 0.12) * volume, -45);
+    const level = Math.max(0.05, Math.min(1, volume));
+    // Crack, filtered body and low thump read as a gunshot rather than a beep.
+    this.noise(heavy ? 0.24 : 0.16, (suppressed ? 0.045 : heavy ? 0.28 : 0.20) * level,
+      suppressed ? 700 : heavy ? 1500 : 2400, pan, 0, { endCutoff: suppressed ? 250 : 180, q: 0.8 });
+    this.noise(0.035, (suppressed ? 0.025 : 0.16) * level, suppressed ? 900 : 4200, pan, 0,
+      { type: 'highpass', endCutoff: 1200 });
+    this.tone(heavy ? 82 : 115, heavy ? 0.20 : 0.12, 'sine', (suppressed ? 0.018 : 0.14) * level, -55, pan);
+    if (!suppressed) {
+      this.noise(0.055, 0.07 * level, 900, pan, 0.045, { endCutoff: 300 });
+      this.tone(1800, 0.018, 'square', 0.018 * level, -500, pan, 0.005);
+    }
   }
 
-  step() { this.noise(0.045, 0.045, 480); }
-  reload() { this.tone(210, 0.045, 'square', 0.045); this.later(() => this.tone(330, 0.04, 'square', 0.035), 180); }
-  empty() { this.tone(150, 0.035, 'square', 0.045); }
-  hit() { this.tone(1250, 0.045, 'square', 0.055, -250); }
-  kill() { this.tone(620, 0.07, 'square', 0.06); this.later(() => this.tone(930, 0.09, 'square', 0.05), 65); }
-  buy() { this.tone(440, 0.05, 'square', 0.05); this.later(() => this.tone(660, 0.07, 'square', 0.045), 55); }
-  switch() { this.noise(0.035, 0.035, 900); }
+  step(walking = false) {
+    this.stepSide *= -1;
+    const pan = this.stepSide * 0.12;
+    this.noise(0.055, walking ? 0.028 : 0.045, 620, pan, 0, { endCutoff: 180 });
+    this.tone(95, 0.035, 'sine', 0.018, -30, pan);
+  }
+
+  reload() {
+    this.noise(0.035, 0.035, 1500);
+    this.noise(0.045, 0.03, 900, 0, 0.16);
+    this.tone(180, 0.04, 'triangle', 0.025, -40, 0, 0.18);
+    this.noise(0.06, 0.04, 700, 0, 0.42);
+    this.tone(260, 0.035, 'triangle', 0.02, -60, 0, 0.72);
+    this.noise(0.04, 0.03, 1100, 0, 1.05);
+  }
+
+  empty() {
+    this.noise(0.025, 0.035, 2400, 0, 0, { type: 'highpass' });
+    this.tone(150, 0.035, 'triangle', 0.025, -40);
+  }
+
+  hit() {
+    this.tone(1250, 0.045, 'sine', 0.04, -250);
+    this.noise(0.025, 0.025, 1800, 0, 0, { type: 'highpass' });
+  }
+
+  kill() {
+    this.tone(620, 0.07, 'sine', 0.045, 80);
+    this.tone(930, 0.09, 'sine', 0.035, 120, 0, 0.065);
+  }
+
+  buy() {
+    this.noise(0.03, 0.025, 1300);
+    this.tone(440, 0.05, 'triangle', 0.035, 80);
+    this.tone(660, 0.07, 'triangle', 0.03, 100, 0, 0.055);
+  }
+
+  switch() {
+    this.noise(0.035, 0.035, 900, 0, 0, { endCutoff: 400 });
+  }
+
+  inspect() {
+    this.noise(0.09, 0.025, 750, 0, 0, { endCutoff: 300 });
+    this.tone(320, 0.025, 'triangle', 0.018, -80, 0, 0.12);
+  }
+
+  melee() {
+    this.noise(0.12, 0.06, 900, 0, 0, { type: 'bandpass', endCutoff: 300, q: 1.2 });
+    this.tone(130, 0.08, 'sine', 0.025, -70);
+  }
 }
 
 function material(color, metalness = 0.12) {
@@ -171,11 +253,23 @@ function cylinder(parent, radius, length, color, x, y, z, options = {}) {
 function addHands(group, colors, rifle = true) {
   const skin = 0xb98262;
   const sleeve = 0x4b5943;
-  box(group, 0.13, 0.13, 0.18, skin, 0.03, -0.15, rifle ? 0.2 : 0.1, { rotation: [0.2, 0, 0] });
-  box(group, 0.14, 0.14, 0.22, sleeve, 0.06, -0.20, rifle ? 0.36 : 0.26, { rotation: [0.2, 0, 0] });
+  const handOptions = { bevel: true, radius: 0.018 };
+  const hands = new THREE.Group();
+  hands.name = 'weapon-hands';
+  group.add(hands);
+  group.userData.hands = hands;
+  const rightZ = rifle ? 0.2 : 0.1;
+  box(hands, 0.11, 0.11, 0.16, skin, 0.03, -0.15, rightZ, { ...handOptions, rotation: [0.2, 0, 0] });
+  box(hands, 0.11, 0.11, rifle ? 0.26 : 0.24, sleeve, 0.07, -0.22, rifle ? 0.36 : 0.28, { ...handOptions, rotation: [0.2, 0, 0] });
+  for (let i = 0; i < 3; i += 1) {
+    box(hands, 0.025, 0.026, 0.09, skin, 0.085, -0.12 - i * 0.03, rightZ - 0.01, { bevel: true, radius: 0.007, rotation: [0.2, 0, 0] });
+  }
   if (rifle) {
-    box(group, 0.12, 0.12, 0.18, skin, -0.03, -0.12, -0.38, { rotation: [-0.15, 0, 0] });
-    box(group, 0.15, 0.14, 0.22, sleeve, -0.08, -0.18, -0.53, { rotation: [-0.15, 0, 0] });
+    box(hands, 0.10, 0.10, 0.16, skin, -0.03, -0.12, -0.38, { ...handOptions, rotation: [-0.15, 0, 0] });
+    box(hands, 0.11, 0.11, 0.26, sleeve, -0.10, -0.23, -0.22, { ...handOptions, rotation: [-0.15, 0, 0] });
+    for (let i = 0; i < 3; i += 1) {
+      box(hands, 0.025, 0.025, 0.09, skin, -0.085, -0.09 - i * 0.03, -0.38, { bevel: true, radius: 0.007, rotation: [-0.15, 0, 0] });
+    }
   }
 }
 
@@ -202,7 +296,7 @@ function addWeaponDetails(group, id, colors, suppressed) {
     for (let i = 0; i < 8; i += 1) part(0.21, 0.022, 0.035, metalMaterial, 0, 0.105, -0.32 + i * 0.075);
     for (let i = 0; i < 5; i += 1) part(0.17, 0.018, 0.035, accentMaterial, 0, 0.09, -0.62 + i * 0.07);
     for (let i = 0; i < 3; i += 1) part(0.012, 0.17, 0.025, metalMaterial, 0.071, -0.18, -0.09 + i * 0.055, { rotation: [-0.18, 0, 0] });
-    part(0.2, 0.19, 0.035, metalMaterial, 0, -0.015, 0.61);
+    part(0.16, 0.15, 0.025, metalMaterial, 0, -0.015, 0.61, { bevel: true, radius: 0.012 });
     guard(0, -0.12, 0.08, 1);
     group.userData.trigger = part(0.025, 0.07, 0.025, metalMaterial, 0, -0.11, 0.08, { rotation: [-0.25, 0, 0] });
     group.userData.bolt = part(0.08, 0.045, 0.12, metalMaterial, 0.12, 0.04, 0.12);

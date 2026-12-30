@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { Vector3, Box3 } from 'three';
 import { ProfileStore, normalizeProfile } from '../js/profile-store.js';
 import { validateCatalog } from '../js/catalog.js';
-import { moveActor, resolveHorizontal } from '../js/game/physics.js';
+import { moveActor, resolveHorizontal, resolveActorOverlap, horizontalOverlap, verticalOverlap } from '../js/game/physics.js';
 import { findPath } from '../js/game/navigation.js';
 
 const catalog = validateCatalog(JSON.parse(fs.readFileSync(new URL('../data/catalog.json', import.meta.url), 'utf8')));
@@ -111,6 +111,25 @@ test('physics sweeps fast falls and resolves walls and ceilings', () => {
   moveActor(jumping, 0.2, 0.35, 1.8, [box([-2, 2, -2], [2, 3, 2])]);
   assert.ok(Math.abs(jumping.pos.y - 0.2) < 0.001);
   assert.equal(jumping.velocity.y, 0);
+});
+
+test('corner collisions do not leave actors inside adjacent walls', () => {
+  const vertical = box([-5.35, 0, 2], [-4.65, 5, 16]);
+  const horizontal = box([-4, 0, 16.65], [4, 3, 17.35]);
+  const corner = actor(new Vector3(-4.3663405, 0, 16.35), new Vector3(4.4455316, 0, 0));
+  corner.grounded = true;
+  moveActor(corner, 0.05, 0.35, 1.8, [vertical, horizontal]);
+  for (const wall of [vertical, horizontal]) {
+    assert.equal(horizontalOverlap(corner.pos, wall, 0.35) && verticalOverlap(corner.pos, wall, 1.8), false);
+  }
+});
+
+test('actors cannot overlap each other', () => {
+  const player = actor(new Vector3(0, 0, 0), new Vector3(2, 0, 0));
+  const bot = actor(new Vector3(0.4, 0, 0), new Vector3(-2, 0, 0));
+  assert.equal(resolveActorOverlap(player, bot), true);
+  assert.ok(Math.hypot(player.pos.x - bot.pos.x, player.pos.z - bot.pos.z) >= 0.7);
+  assert.equal(resolveActorOverlap(player, bot), false);
 });
 
 test('A* returns a connected path and fails safely without one', () => {

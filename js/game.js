@@ -9,6 +9,7 @@ import {
   horizontalOverlap as horizontalOverlapPhysics,
   verticalOverlap as verticalOverlapPhysics,
   resolveHorizontal as resolveHorizontalPhysics,
+  resolveActorOverlap as resolveActorOverlapPhysics,
   moveActor as moveActorPhysics,
   hasLineOfSight as hasLineOfSightPhysics,
   wallDistance as wallDistancePhysics,
@@ -66,6 +67,11 @@ export class Game {
     this.switchDuration = 0.28;
     this.fireKick = 0;
     this.meleeKick = 0;
+    this.shotSide = 1;
+    this.inspecting = false;
+    this.inspectElapsed = 0;
+    this.inspectDuration = 2;
+    this.inspectWeapon = null;
     this.recoilRecovery = { pitch: 0, yaw: 0 };
     this.sprayIndex = 0;
     this.lastShotTime = -Infinity;
@@ -99,6 +105,7 @@ export class Game {
     this.viewScene.add(viewLight);
     this.viewModel = null;
     this.muzzleFlash = null;
+    this.muzzleLight = null;
     this.match = { time: 300, scorePlayer: 0, scoreEnemy: 0, target: this.config.mode === 'deathmatch' ? 20 : 25 };
     this.bindEvents();
   }
@@ -132,6 +139,7 @@ export class Game {
       }
       if (this.paused || this.buyOpen || this.matchEnded) return;
       this.keys[event.code] = true;
+      if (event.code === 'KeyF' && !event.repeat) { this.toggleInspection(); return; }
       if (event.code === 'KeyR' && !event.repeat) this.startReload();
       if (event.code === 'Digit1' && !event.repeat) this.switchWeapon('primary');
       if (event.code === 'Digit2' && !event.repeat) this.switchWeapon('secondary');
@@ -349,7 +357,7 @@ export class Game {
       team, ally, group, pos, velocity: new THREE.Vector3(), health: 100, alive: true,
       weapon, difficulty, nextShot: 0, nextThink: 0, respawnAt: 0, target: null,
       hasLOS: false, path: [], pathTarget: null, pathTime: 0, strafe: Math.random() > .5 ? 1 : -1,
-      strafeTime: 0, stuckTime: 0, kills: 0,
+      patrolTarget: null, patrolTime: 0, strafeTime: 0, stuckTime: 0, kills: 0,
       walkPhase: Math.random() * Math.PI * 2, recoil: 0, deathTime: 0, deathDuration: 0.7,
       deathDirection: Math.random() > 0.5 ? 1 : -1, pauseUntil: 0,
     };
@@ -386,8 +394,50 @@ export class Game {
     this.meleeKick = 0;
   }
 
+  setInspectionUI(visible) {
+    if (typeof document === 'undefined') return;
+    const label = document.getElementById('inspect-label');
+    if (label) label.hidden = !visible;
+    const crosshair = document.getElementById('crosshair');
+    if (crosshair) crosshair.hidden = visible || this.scoped || !this.player?.alive || this.matchEnded;
+  }
+
+  stopInspection() {
+    const wasInspecting = this.inspecting;
+    this.inspecting = false;
+    this.inspectElapsed = 0;
+    this.inspectWeapon = null;
+    if (wasInspecting) this.setInspectionUI(false);
+  }
+
+  startInspection() {
+    if (!this.player?.alive || this.paused || this.buyOpen || this.matchEnded || this.destroyed
+      || this.scoped || this.currentState?.reloading || !this.currentWeapon) return;
+    this.inspecting = true;
+    this.inspectElapsed = 0;
+    this.inspectWeapon = this.currentWeapon;
+    this.mouseDown = false;
+    this.setInspectionUI(true);
+    this.sound.inspect?.();
+  }
+
+  toggleInspection() {
+    if (this.inspecting) this.stopInspection();
+    else this.startInspection();
+  }
+
+  getInspectionWeight() {
+    if (!this.inspecting) return 0;
+    const progress = clamp(this.inspectElapsed / (this.inspectDuration || 2), 0, 1);
+    const enter = clamp(progress / 0.22, 0, 1);
+    const exit = clamp((1 - progress) / 0.22, 0, 1);
+    const value = Math.min(enter, exit);
+    return value * value * (3 - 2 * value);
+  }
+
   switchWeapon(slot, force = false) {
     if (!this.player || (!force && this.currentSlot === slot)) return;
+    this.stopInspection();
     // A reload belongs to the slot that started it. Cancel it before changing
     // slots so its absolute deadline cannot remain stale while hidden.
     if (this.currentState?.reloading) this.cancelReload();
@@ -420,14 +470,23 @@ export class Game {
     this.viewModel = new THREE.Group();
     this.viewModel.add(model);
     const rifle = ['ak47', 'm4a1', 'awp'].includes(id);
-    this.viewModelBase = id === 'knife'
-      ? new THREE.Vector3(0.28, -0.22, -1.0)
-      : new THREE.Vector3(rifle ? 0.30 : 0.28, rifle ? -0.24 : -0.22, rifle ? -1.42 : -1.15);
+    const knife = id === 'knife';
+    const awp = id === 'awp';
+    const pose = knife
+      ? { position: [0.28, -0.25, -1.08], scale: 0.54, yaw: 0.35, pitch: 0.08, roll: -0.08 }
+      : awp
+        ? { position: [0.35, -0.29, -1.58], scale: 0.46, yaw: 0.30, pitch: 0.14, roll: -0.03 }
+        : rifle
+          ? { position: [0.35, -0.29, -1.52], scale: 0.52, yaw: 0.28, pitch: 0.16, roll: -0.04 }
+          : { position: [0.31, -0.26, -1.22], scale: 0.56, yaw: 0.42, pitch: 0.10, roll: 0.03 };
+    this.viewModelBase = new THREE.Vector3(...pose.position);
     this.viewModel.position.copy(this.viewModelBase);
-    this.viewModel.scale.setScalar(id === 'awp' ? 0.56 : rifle ? 0.62 : id === 'knife' ? 0.64 : 0.64);
+    this.viewModel.scale.setScalar(pose.scale);
     this.viewModel.rotation.order = 'YXZ';
-    this.viewModelYaw = id === 'knife' ? 0.55 : rifle ? 0.72 : 0.85;
-    this.viewModel.rotation.y = this.viewModelYaw;
+    this.viewModelYaw = pose.yaw;
+    this.viewModelPitch = pose.pitch;
+    this.viewModelRoll = pose.roll;
+    this.viewModel.rotation.set(this.viewModelPitch, this.viewModelYaw, this.viewModelRoll);
     this.muzzleFlash = new THREE.Mesh(
       new THREE.SphereGeometry(id === 'awp' ? 0.09 : 0.065, 5, 4),
       new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9 }),
@@ -435,6 +494,9 @@ export class Game {
     this.muzzleFlash.position.copy(model.userData.muzzlePosition);
     this.muzzleFlash.visible = false;
     model.add(this.muzzleFlash);
+    this.muzzleLight = new THREE.PointLight(0xffb35c, 0, 2.5, 2);
+    this.muzzleLight.position.copy(model.userData.muzzlePosition);
+    model.add(this.muzzleLight);
     this.viewScene.add(this.viewModel);
     this.muzzleFlashUntil = 0;
   }
@@ -479,7 +541,7 @@ export class Game {
       if (state.reloading) state.reloadEnd += pausedFor;
     }
     for (const bot of this.bots) {
-      for (const key of ['nextShot', 'nextThink', 'pathTime', 'strafeTime', 'pauseUntil', 'respawnAt']) {
+      for (const key of ['nextShot', 'nextThink', 'pathTime', 'patrolTime', 'strafeTime', 'pauseUntil', 'respawnAt']) {
         if (Number.isFinite(bot[key])) bot[key] += pausedFor;
       }
     }
@@ -488,6 +550,7 @@ export class Game {
 
   pause() {
     if (this.destroyed || this.matchEnded || this.buyOpen || this.paused) return;
+    this.stopInspection();
     this.pauseClock();
     this.paused = true;
     this.mouseDown = false;
@@ -512,6 +575,7 @@ export class Game {
 
   openBuy() {
     if (!this.player?.alive || this.matchEnded || this.destroyed || this.paused) return;
+    this.stopInspection();
     this.pauseClock();
     this.buyOpen = true;
     this.paused = true;
@@ -599,6 +663,7 @@ export class Game {
 
   toggleScope(force) {
     if (this.currentWeapon !== 'awp') return;
+    this.stopInspection();
     if (force !== false && (!this.player?.alive || this.paused || this.buyOpen || this.matchEnded || this.destroyed)) return;
     this.scoped = typeof force === 'boolean' ? force : !this.scoped;
     this.camera.fov = this.scoped ? 35 : 75;
@@ -610,6 +675,7 @@ export class Game {
 
   toggleSilencer() {
     if (this.currentWeapon !== 'm4a1' || !this.player?.alive || this.paused || this.buyOpen || this.matchEnded || this.destroyed) return;
+    this.stopInspection();
     const state = this.currentState;
     if (!state) return;
     state.suppressed = !state.suppressed;
@@ -630,6 +696,7 @@ export class Game {
     const definition = this.currentDefinition;
     if (!this.player?.alive || this.paused || this.buyOpen || this.matchEnded || this.destroyed) return;
     if (!state || !definition || this.currentWeapon === 'knife' || state.reloading || state.ammo >= definition.mag || state.reserve <= 0) return;
+    this.stopInspection();
     state.reloading = true;
     this.sprayIndex = 0;
     state.reloadEnd = performance.now() / 1000 + definition.reload;
@@ -679,10 +746,30 @@ export class Game {
     if (Math.abs(this.recoilRecovery.yaw) < 0.00001) this.recoilRecovery.yaw = 0;
   }
 
+  getDamageDirection(attacker = this.damageDirectionAttacker) {
+    if (!attacker?.pos || !this.player || !this.camera) return null;
+    const relative = attacker.pos.clone().sub(this.player.pos);
+    relative.y = 0;
+    const forward = this.camera.getWorldDirection(new THREE.Vector3());
+    forward.y = 0;
+    if (forward.lengthSq() < 0.001) forward.set(0, 0, -1);
+    forward.normalize();
+    if (relative.lengthSq() < 0.000001) return { angle: 0, sector: 'front', label: 'СПЕРЕДИ' };
+    relative.normalize();
+    const right = new THREE.Vector3().crossVectors(forward, UP).normalize();
+    const angle = Math.atan2(relative.dot(right), relative.dot(forward));
+    const absolute = Math.abs(angle);
+    if (absolute <= Math.PI / 4) return { angle, sector: 'front', label: 'СПЕРЕДИ' };
+    if (absolute >= Math.PI * 3 / 4) return { angle, sector: 'back', label: 'СЗАДИ' };
+    return angle > 0
+      ? { angle, sector: 'right', label: 'СПРАВА' }
+      : { angle, sector: 'left', label: 'СЛЕВА' };
+  }
+
   showDamageDirection(attacker) {
-    if (!attacker?.pos || !this.player) return;
+    if (!this.getDamageDirection(attacker)) return;
     this.damageDirectionAttacker = attacker;
-    this.damageDirectionTime = 1.25;
+    this.damageDirectionTime = 1.5;
     const marker = $('damage-direction');
     marker.hidden = false;
     marker.style.opacity = '1';
@@ -696,16 +783,13 @@ export class Game {
   updateDamageDirection(dt) {
     if (this.damageDirectionTime <= 0 || !this.damageDirectionAttacker) return;
     const marker = $('damage-direction');
-    const attacker = this.damageDirectionAttacker;
-    const relative = attacker.pos.clone().sub(this.player.pos);
-    relative.y = 0;
-    const forward = this.camera.getWorldDirection(new THREE.Vector3());
-    forward.y = 0;
-    if (forward.lengthSq() > 0.001 && relative.lengthSq() > 0.001) {
-      forward.normalize();
-      const right = new THREE.Vector3().crossVectors(forward, UP).normalize();
-      const angle = Math.atan2(relative.dot(right), relative.dot(forward));
-      marker.style.setProperty('--damage-angle', `${angle}rad`);
+    const direction = this.getDamageDirection();
+    if (direction) {
+      marker.style.setProperty('--damage-angle', `${direction.angle}rad`);
+      marker.style.setProperty('--damage-counter-angle', `${-direction.angle}rad`);
+      marker.dataset.direction = direction.sector;
+      const label = marker.querySelector('.damage-direction-label');
+      if (label) label.textContent = direction.label;
     }
     this.damageDirectionTime = Math.max(0, this.damageDirectionTime - dt);
     marker.style.opacity = String(clamp(this.damageDirectionTime / 0.55, 0, 1));
@@ -714,6 +798,7 @@ export class Game {
 
   tryFire() {
     if (!this.locked || this.paused || this.buyOpen || this.matchEnded || !this.player?.alive) return;
+    if (this.inspecting) this.stopInspection();
     const state = this.currentState;
     const definition = this.currentDefinition;
     if (!state || !definition) return;
@@ -723,13 +808,15 @@ export class Game {
     if (state.ammo <= 0) { this.sound.empty(); this.startReload(); return; }
     state.ammo -= 1;
     state.nextShot = now + 60 / definition.rpm;
+    this.shotSide = this.sprayIndex % 2 === 0 ? -1 : 1;
     this.fireKick = 1;
     this.recoil = Math.min(0.2, this.recoil + definition.recoil);
     this.sound.shot(this.currentWeapon, state.suppressed);
     if (this.muzzleFlash) {
       this.muzzleFlash.visible = true;
-      this.muzzleFlashUntil = now + 0.045;
+      this.muzzleFlashUntil = now + 0.065;
     }
+    if (this.muzzleLight) this.muzzleLight.intensity = state.suppressed ? 0.7 : 3.2;
     const direction = this.camera.getWorldDirection(new THREE.Vector3());
     const right = new THREE.Vector3().crossVectors(direction, UP);
     if (right.lengthSq() < 0.001) right.set(1, 0, 0); else right.normalize();
@@ -770,13 +857,14 @@ export class Game {
   }
 
   melee() {
+    if (this.inspecting) this.stopInspection();
     const now = performance.now() / 1000;
     const state = this.currentState;
     if (!state || now < state.nextShot) return;
     state.nextShot = now + 60 / this.currentDefinition.rpm;
     this.meleeKick = 1;
     this.recoil = 0.08;
-    this.sound.switch();
+    this.sound.melee();
     const direction = this.camera.getWorldDirection(new THREE.Vector3());
     this.scene.updateMatrixWorld(true);
     this.raycaster.set(this.camera.position, direction);
@@ -856,7 +944,7 @@ export class Game {
     if (this.keys.KeyA) move.sub(right);
     if (move.lengthSq() > 0) move.normalize();
     const walking = this.keys.ShiftLeft || this.keys.ShiftRight;
-    const speed = crouching ? 2.2 : walking ? 2.6 : 5.4;
+    const speed = (crouching ? 2.2 : walking ? 2.6 : 5.4) * (this.inspecting ? 0.55 : 1);
     const acceleration = 1 - Math.exp(-dt * 12);
     player.velocity.x += (move.x * speed - player.velocity.x) * acceleration;
     player.velocity.z += (move.z * speed - player.velocity.z) * acceleration;
@@ -870,7 +958,7 @@ export class Game {
     const horizontalSpeed = Math.hypot(player.velocity.x, player.velocity.z);
     if (player.grounded && horizontalSpeed > 0.6) {
       this.stepTimer -= dt;
-      if (this.stepTimer <= 0) { this.sound.step(); this.stepTimer = walking ? 0.65 : 0.38; }
+      if (this.stepTimer <= 0) { this.sound.step(walking); this.stepTimer = walking ? 0.65 : 0.38; }
     } else this.stepTimer = 0;
     if (this.mouseDown && this.currentDefinition?.auto) this.tryFire();
   }
@@ -894,6 +982,26 @@ export class Game {
         else this.respawnBot(fallingActor, performance.now() / 1000);
       },
     });
+    this.resolveActorCollisions(actor, radius, height);
+  }
+
+  resolveActorCollisions(actor, radius, height) {
+    if (!actor || !this.player) return;
+    const others = actor === this.player
+      ? (this.bots || [])
+      : [this.player, ...(this.bots || []).filter((other) => other !== actor)];
+    for (let pass = 0; pass < 2; pass += 1) {
+      let collided = false;
+      for (const other of others) {
+        if (!other || other === actor || other.alive === false) continue;
+        if (!resolveActorOverlapPhysics(actor, other, radius, other.radius || 0.35)) continue;
+        collided = true;
+        // Actor separation must not push anybody through a nearby wall.
+        resolveHorizontalPhysics(actor, 'x', radius, height, this.colliders);
+        resolveHorizontalPhysics(actor, 'z', radius, height, this.colliders);
+      }
+      if (!collided) break;
+    }
   }
 
   hasLineOfSight(from, to) {
@@ -919,32 +1027,24 @@ export class Game {
 
   findBotTarget(bot) {
     const origin = bot.pos.clone().add(new THREE.Vector3(0, 1.55, 0));
-    let nearest = null;
-    let nearestDistance = Infinity;
     let visible = null;
     let visibleDistance = Infinity;
     const consider = (kind, ref, team) => {
       if (team === bot.team) return;
       const position = kind === 'player' ? this.player.pos : ref.pos;
       const distance = origin.distanceTo(position);
-      // Targets are acquired across the whole block-out. Visible targets still
-      // use the shorter 38m engagement range below.
-      if (distance > 80) return;
-      if (distance < nearestDistance) {
-        nearestDistance = distance;
-        nearest = { kind, ref };
-      }
-      if (distance < 38 && distance < visibleDistance) {
-        const candidate = { kind, ref };
-        if (this.hasLineOfSight(origin, this.botTargetPosition(candidate))) {
-          visibleDistance = distance;
-          visible = candidate;
-        }
+      if (distance >= 38 || distance >= visibleDistance) return;
+      const candidate = { kind, ref };
+      // Never acquire the current position of an opponent through a wall.
+      // Without line of sight the bot keeps roaming instead of wall-hacking.
+      if (this.hasLineOfSight(origin, this.botTargetPosition(candidate))) {
+        visibleDistance = distance;
+        visible = candidate;
       }
     };
     if (this.player.alive) consider('player', this.player, this.player.team);
     for (const other of this.bots) if (other !== bot && other.alive) consider('bot', other, other.team);
-    return visible || nearest;
+    return visible;
   }
 
   updateBots(dt, now) {
@@ -1045,7 +1145,21 @@ export class Game {
       if (now >= bot.pathTime || targetChanged) {
         let destination;
         if (bot.target) destination = bot.target.ref.pos;
-        else destination = this.navPoints.length ? this.navPoints[Math.floor(Math.random() * this.navPoints.length)].pos : this.getSpawn(bot.team, true);
+        else {
+          const reachedPatrol = bot.patrolTarget && bot.path.length === 0
+            && bot.patrolTarget.distanceTo(bot.pos) < 1.25;
+          if (!bot.patrolTarget || reachedPatrol || now >= bot.patrolTime) {
+            const enemyTeam = bot.team === 'CT' ? 'T' : 'CT';
+            const patrolPoint = this.navPoints.length
+              ? this.navPoints[Math.floor(Math.random() * this.navPoints.length)].pos
+              : this.getSpawn(bot.team, true);
+            // Mostly advance toward the opposing spawn so encounters happen;
+            // occasional lateral patrols prevent perfectly predictable camping.
+            bot.patrolTarget = (Math.random() < 0.75 ? this.getSpawn(enemyTeam, false) : patrolPoint).clone();
+            bot.patrolTime = now + 25 + Math.random() * 10;
+          }
+          destination = bot.patrolTarget;
+        }
         bot.path = this.findPath(bot.pos, destination);
         bot.pathTarget = targetKey;
         bot.pathTime = now + 1.1 + Math.random() * 0.8;
@@ -1099,8 +1213,16 @@ export class Game {
     const head = this.botTargetPosition(bot.target, true);
     const headHit = ray.distanceToPoint(head) < 0.23;
     const bodyHit = ray.distanceToPoint(chest) < 0.43;
-    const volume = clamp(1 - origin.distanceTo(this.camera.position) / 70, 0.08, 0.7);
-    this.sound.shot(bot.weapon, false, volume);
+    const distanceToPlayer = origin.distanceTo(this.camera.position);
+    const volume = clamp(1 - distanceToPlayer / 70, 0.08, 0.7);
+    const toBot = bot.pos.clone().sub(this.camera.position); toBot.y = 0;
+    const cameraForward = this.camera.getWorldDirection(new THREE.Vector3()); cameraForward.y = 0;
+    if (toBot.lengthSq() > 0.001 && cameraForward.lengthSq() > 0.001) {
+      toBot.normalize(); cameraForward.normalize();
+      const right = new THREE.Vector3().crossVectors(cameraForward, UP).normalize();
+      const pan = clamp(toBot.dot(right), -1, 1) * 0.75;
+      this.sound.shot(bot.weapon, false, volume, pan);
+    } else this.sound.shot(bot.weapon, false, volume);
     if (!headHit && !bodyHit) return;
     const damage = definition.damage * (bot.ally ? 0.28 : 0.52) * (headHit ? 2 : 1);
     if (bot.target.kind === 'player') this.damagePlayer(damage, bot, definition.name, headHit);
@@ -1164,6 +1286,7 @@ export class Game {
   killPlayer(attacker, weaponName = 'Unknown', headshot = false) {
     const player = this.player;
     if (!player.alive || this.matchEnded || attacker?.team === player.team) return;
+    this.stopInspection();
     player.alive = false;
     const now = performance.now() / 1000;
     if (attacker?.pos && attacker !== player) {
@@ -1172,6 +1295,9 @@ export class Game {
       attacker.hasLOS = false;
       attacker.path = [];
       attacker.pathTarget = null;
+      attacker.pathTime = 0;
+      attacker.patrolTarget = null;
+      attacker.patrolTime = 0;
     }
     player.deaths += 1;
     player.respawnAt = now + 4;
@@ -1192,6 +1318,7 @@ export class Game {
 
   respawnPlayer() {
     const player = this.player;
+    this.stopInspection();
     this.damageDirectionTime = 0;
     this.damageDirectionAttacker = null;
     player.respawnAt = 0;
@@ -1242,6 +1369,8 @@ export class Game {
     bot.path = [];
     bot.pathTarget = null;
     bot.pathTime = 0;
+    bot.patrolTarget = null;
+    bot.patrolTime = 0;
     bot.nextShot = now + 1;
   }
 
@@ -1256,6 +1385,7 @@ export class Game {
 
   endMatch(winningTeam) {
     if (this.matchEnded) return;
+    this.stopInspection();
     this.matchEnded = true;
     this.buyOpen = false;
     this.paused = false;
@@ -1321,6 +1451,7 @@ export class Game {
 
   updateHUD() {
     if (!this.player) return;
+    $('crosshair').hidden = this.inspecting || this.scoped || !this.player.alive || this.matchEnded;
     const state = this.currentState;
     const definition = this.currentDefinition;
     $('player-health').textContent = Math.ceil(this.player.health);
@@ -1393,9 +1524,14 @@ export class Game {
       this.viewmodelTime = (this.viewmodelTime || 0) + dt;
       const switchDuration = this.switchDuration || 0.28;
       this.switchElapsed = Math.min(switchDuration, (this.switchElapsed ?? switchDuration) + dt);
-      this.fireKick = Math.max(0, (this.fireKick || 0) - dt * 8);
+      this.fireKick = Math.max(0, (this.fireKick || 0) - dt * 7);
       this.meleeKick = Math.max(0, (this.meleeKick || 0) - dt * 5);
+      if (this.inspecting) {
+        this.inspectElapsed += dt;
+        if (this.inspectElapsed >= this.inspectDuration) this.stopInspection();
+      }
     }
+    if (this.muzzleLight) this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 55);
     if (this.muzzleFlash && now >= this.muzzleFlashUntil) this.muzzleFlash.visible = false;
     const state = this.currentState;
     const clockNow = this.pauseStartedAt ?? now;
@@ -1419,22 +1555,30 @@ export class Game {
     const switchTilt = switchRemaining * 0.45;
     const fireKick = this.fireKick || 0;
     const meleeKick = this.meleeKick || 0;
+    const inspectWeight = this.getInspectionWeight();
+    const motionScale = 1 - inspectWeight * 0.65;
+    const baseX = THREE.MathUtils.lerp(this.viewModelBase.x, 0.02, inspectWeight);
+    const baseY = THREE.MathUtils.lerp(this.viewModelBase.y, -0.10, inspectWeight);
+    const baseZ = THREE.MathUtils.lerp(this.viewModelBase.z, this.viewModelBase.z + 0.24, inspectWeight);
     this.recoil = active ? Math.max(0, (this.recoil || 0) - dt * 0.16) : (this.recoil || 0);
     this.viewModel.position.set(
-      this.viewModelBase.x + bob + idle + switchRemaining * 0.08,
-      this.viewModelBase.y + Math.abs(bob) * 0.7 + reloadOffset - switchOffset + meleeKick * 0.03,
-      this.viewModelBase.z + this.recoil * 0.8 + fireKick * 0.07 - meleeKick * 0.12,
+      baseX + (bob + idle) * motionScale + switchRemaining * 0.08,
+      baseY + Math.abs(bob) * 0.7 * motionScale + reloadOffset - switchOffset + meleeKick * 0.03,
+      baseZ + this.recoil * 0.8 + fireKick * 0.11 - meleeKick * 0.12,
     );
-    this.viewModel.rotation.x = this.recoil * 1.8 + reloadRotation * 0.25 + fireKick * 0.12 + switchTilt * 0.3;
-    this.viewModel.rotation.y = this.viewModelYaw + idle * 2 + switchRemaining * 0.18;
-    this.viewModel.rotation.z = reloadRotation + meleeKick * 0.65 + switchRemaining * 0.25;
+    this.viewModel.rotation.x = THREE.MathUtils.lerp(this.viewModelPitch || 0, -0.12, inspectWeight)
+      + this.recoil * 1.8 + reloadRotation * 0.25 + fireKick * 0.22 + switchTilt * 0.3;
+    this.viewModel.rotation.y = this.viewModelYaw + inspectWeight * 0.42 + idle * 2 * motionScale + switchRemaining * 0.18;
+    this.viewModel.rotation.z = (this.viewModelRoll || 0) - inspectWeight * 0.16
+      + reloadRotation + meleeKick * 0.65 + switchRemaining * 0.25 + fireKick * this.shotSide * 0.025;
 
+    if (this.muzzleFlash?.visible) this.muzzleFlash.scale.setScalar(0.75 + fireKick * 0.65);
     const parts = this.viewModel.children[0]?.userData;
     if (parts?.slide?.userData.basePosition) {
-      parts.slide.position.z = parts.slide.userData.basePosition.z + fireKick * 0.045;
+      parts.slide.position.z = parts.slide.userData.basePosition.z + fireKick * 0.065;
     }
     if (parts?.bolt?.userData.basePosition) {
-      parts.bolt.position.z = parts.bolt.userData.basePosition.z + fireKick * 0.06;
+      parts.bolt.position.z = parts.bolt.userData.basePosition.z + fireKick * 0.085;
     }
     if (parts?.magazine?.userData.basePosition) {
       const base = parts.magazine.userData.basePosition;
@@ -1443,10 +1587,10 @@ export class Game {
       parts.magazine.rotation.z = (parts.magazine.userData.baseRotation?.z || 0) + arc * 0.25;
     }
     if (parts?.trigger?.userData.baseRotation) {
-      parts.trigger.rotation.x = parts.trigger.userData.baseRotation.x + fireKick * 0.35;
+      parts.trigger.rotation.x = parts.trigger.userData.baseRotation.x + fireKick * 0.5;
     }
     if (parts?.hammer?.userData.baseRotation) {
-      parts.hammer.rotation.x = parts.hammer.userData.baseRotation.x - fireKick * 0.45;
+      parts.hammer.rotation.x = parts.hammer.userData.baseRotation.x - fireKick * 0.65;
     }
   }
 
@@ -1481,6 +1625,7 @@ export class Game {
 
   destroy() {
     if (this.destroyed) return;
+    this.stopInspection();
     this.destroyed = true;
     cancelAnimationFrame(this.animationFrame);
     clearTimeout(this.noticeTimer);
@@ -1506,6 +1651,7 @@ export class Game {
     this.tracers = [];
     this.viewModel = null;
     this.muzzleFlash = null;
+    this.muzzleLight = null;
     $('killfeed')?.replaceChildren();
     this.bulletHoleTexture.dispose();
     this.renderer.dispose();

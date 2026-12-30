@@ -136,7 +136,7 @@
         </div>
         <div id="hitmarker" class="hitmarker">×</div>
         <div id="damage-hitmarker" class="damage-hitmarker">×</div>
-        <div id="damage-direction" class="damage-direction" hidden><i></i></div>
+        <div id="damage-direction" class="damage-direction" hidden><i></i><span class="damage-direction-label">СПЕРЕДИ</span></div>
         <div class="radar-panel hud-panel"><div class="hud-label">RADAR // <span id="radar-map">de_dust2</span></div><canvas id="radar" width="180" height="180"></canvas></div>
         <div id="killfeed" class="killfeed"></div>
         <div class="score-panel hud-panel"><span id="score-team-a">CT</span><strong id="score-value">0 : 0</strong><span id="score-team-b">T</span><small id="match-timer">05:00</small></div>
@@ -154,10 +154,11 @@
         <div id="scope-overlay" class="scope-overlay" hidden><i></i><b></b></div>
         <div id="damage-overlay" class="damage-overlay"></div>
         <div id="game-notice" class="game-notice"></div>
+        <div id="inspect-label" class="inspect-label" hidden>ОСМОТР ОРУЖИЯ · F — ВЕРНУТЬ</div>
       </div>
 
       <div id="click-to-play" class="center-overlay click-to-play">
-        <div class="vgui-panel overlay-card"><span class="eyebrow">READY TO DEPLOY</span><h2>Нажмите для захвата мыши</h2><p>WASD — движение · ЛКМ — огонь · B — закупка</p><button id="lock-button" class="btn">ПОДКЛЮЧИТЬСЯ</button></div>
+        <div class="vgui-panel overlay-card"><span class="eyebrow">READY TO DEPLOY</span><h2>Нажмите для захвата мыши</h2><p>WASD — движение · ЛКМ — огонь · F — осмотр · B — закупка</p><button id="lock-button" class="btn">ПОДКЛЮЧИТЬСЯ</button></div>
       </div>
 
       <div id="pause-menu" class="center-overlay" hidden>

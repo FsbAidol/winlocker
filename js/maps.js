@@ -228,14 +228,14 @@ function buildDust2(scene) {
   builder.perimeter(bounds, 'sandstone');
   addOuterDetails(builder, bounds, 'sandstone');
 
-  // Mid: two long walls with a central opening and swung-open double doors.
+  // Mid: two long walls with a central opening and physical double-door leaves.
   builder.wall(-5, -9, 0.7, 14, 5, 'sandstone');
   builder.wall(-5, 9, 0.7, 14, 5, 'sandstone');
   builder.wall(5, -9, 0.7, 14, 5, 'sandstone');
   builder.wall(5, 9, 0.7, 14, 5, 'sandstone');
   builder.box(0, 3.6, 0, 10.7, 0.45, 0.7, 'wood', { collide: false, name: 'mid-frame' });
-  builder.box(-3.25, 1.55, 0, 2.8, 3.1, 0.22, 'wood', { rotationY: -0.72, collide: false, name: 'mid-double-door-left' });
-  builder.box(3.25, 1.55, 0, 2.8, 3.1, 0.22, 'wood', { rotationY: 0.72, collide: false, name: 'mid-double-door-right' });
+  builder.box(-4.45, 1.55, 2.5, 1.8, 3.1, 0.22, 'wood', { rotationY: -1.35, name: 'mid-double-door-left' });
+  builder.box(4.45, 1.55, 2.5, 1.8, 3.1, 0.22, 'wood', { rotationY: 1.35, name: 'mid-double-door-right' });
   builder.label('MID', 0, 4.25, 0.38, 2.8, 1.1, 0, { fontSize: 54 });
   builder.crate(-1.8, -6, 1.5, 1.5);
   builder.crate(1.8, 6, 1.5, 1.5);

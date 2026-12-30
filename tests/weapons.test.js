@@ -27,7 +27,9 @@ test('weapon models include detailed geometry and animated parts', async (t) => 
   for (const [id, definition] of Object.entries(catalog.weapons)) {
     const model = createWeaponModel(id, definition.colors, id === 'm4a1');
     assert.equal(model.userData.detailLevel, 'high', id);
-    assert.ok(model.children.length >= 14, id);
+    let meshCount = 0;
+    model.traverse((object) => { if (object.isMesh) meshCount += 1; });
+    assert.ok(meshCount >= 14, id);
     assert.ok(model.userData.muzzlePosition.isVector3, id);
     if (['ak47', 'm4a1', 'awp'].includes(id)) {
       assert.ok(model.userData.bolt, id);

@@ -125,8 +125,34 @@ function material(color, metalness = 0.12) {
   return getWeaponMaterial({ body: color, accent: color, metal: color }, part, { metalness });
 }
 
+function beveledGeometry(width, height, depth, radius = 0.02) {
+  const x = -width / 2;
+  const y = -height / 2;
+  const r = Math.max(0.001, Math.min(radius, width / 3, height / 3));
+  const shape = new THREE.Shape();
+  shape.moveTo(x + r, y);
+  shape.lineTo(x + width - r, y);
+  shape.quadraticCurveTo(x + width, y, x + width, y + r);
+  shape.lineTo(x + width, y + height - r);
+  shape.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  shape.lineTo(x + r, y + height);
+  shape.quadraticCurveTo(x, y + height, x, y + height - r);
+  shape.lineTo(x, y + r);
+  shape.quadraticCurveTo(x, y, x + r, y);
+  const bevel = Math.min(0.012, width / 10, height / 10, depth / 10);
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth, steps: 1, curveSegments: 2, bevelEnabled: true,
+    bevelSegments: 1, bevelSize: bevel, bevelThickness: bevel,
+  });
+  geometry.center();
+  return geometry;
+}
+
 function box(parent, width, height, depth, color, x, y, z, options = {}) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), options.material || material(color, options.metalness));
+  const geometry = options.bevel
+    ? beveledGeometry(width, height, depth, options.radius)
+    : new THREE.BoxGeometry(width, height, depth);
+  const mesh = new THREE.Mesh(geometry, options.material || material(color, options.metalness));
   mesh.position.set(x, y, z);
   if (options.rotation) mesh.rotation.set(...options.rotation);
   parent.add(mesh);
@@ -134,10 +160,10 @@ function box(parent, width, height, depth, color, x, y, z, options = {}) {
 }
 
 function cylinder(parent, radius, length, color, x, y, z, options = {}) {
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, options.segments || 8), options.material || material(color, options.metalness ?? 0.45));
+  const geometry = new THREE.CylinderGeometry(options.radiusTop ?? radius, options.radiusBottom ?? radius, length, options.segments || 12);
+  const mesh = new THREE.Mesh(geometry, options.material || material(color, options.metalness ?? 0.45));
   mesh.position.set(x, y, z);
-  mesh.rotation.x = options.rotationX ?? Math.PI / 2;
-  if (options.rotationZ) mesh.rotation.z = options.rotationZ;
+  mesh.rotation.set(options.rotationX ?? Math.PI / 2, options.rotationY || 0, options.rotationZ || 0);
   parent.add(mesh);
   return mesh;
 }
@@ -145,12 +171,81 @@ function cylinder(parent, radius, length, color, x, y, z, options = {}) {
 function addHands(group, colors, rifle = true) {
   const skin = 0xb98262;
   const sleeve = 0x4b5943;
-  box(group, 0.15, 0.15, 0.2, skin, 0.03, -0.16, rifle ? 0.2 : 0.1, { rotation: [0.2, 0, 0] });
-  box(group, 0.19, 0.19, 0.28, sleeve, 0.06, -0.22, rifle ? 0.38 : 0.28, { rotation: [0.2, 0, 0] });
+  box(group, 0.13, 0.13, 0.18, skin, 0.03, -0.15, rifle ? 0.2 : 0.1, { rotation: [0.2, 0, 0] });
+  box(group, 0.14, 0.14, 0.22, sleeve, 0.06, -0.20, rifle ? 0.36 : 0.26, { rotation: [0.2, 0, 0] });
   if (rifle) {
-    box(group, 0.14, 0.13, 0.2, skin, -0.03, -0.12, -0.38, { rotation: [-0.15, 0, 0] });
-    box(group, 0.18, 0.17, 0.28, sleeve, -0.08, -0.18, -0.55, { rotation: [-0.15, 0, 0] });
+    box(group, 0.12, 0.12, 0.18, skin, -0.03, -0.12, -0.38, { rotation: [-0.15, 0, 0] });
+    box(group, 0.15, 0.14, 0.22, sleeve, -0.08, -0.18, -0.53, { rotation: [-0.15, 0, 0] });
   }
+}
+
+function addWeaponDetails(group, id, colors, suppressed) {
+  const bodyMaterial = getWeaponMaterial(colors, 'body', { metalness: 0.18, roughness: 0.58 });
+  const accentMaterial = getWeaponMaterial(colors, 'accent', { metalness: 0.24, roughness: 0.5 });
+  const metalMaterial = getWeaponMaterial(colors, 'metal', { metalness: 0.72, roughness: 0.34 });
+  const part = (width, height, depth, mat, x, y, z, options = {}) => box(group, width, height, depth, 0xffffff, x, y, z, { ...options, material: mat });
+  const cyl = (radius, length, mat, x, y, z, options = {}) => cylinder(group, radius, length, 0xffffff, x, y, z, { ...options, material: mat });
+  const screw = (x, y, z, scale = 1) => cyl(0.018 * scale, 0.012, metalMaterial, x, y, z, { rotationX: 0, rotationZ: Math.PI / 2, segments: 6 });
+  const guard = (x, y, z, scale = 1) => {
+    const mesh = new THREE.Mesh(new THREE.TorusGeometry(0.085 * scale, 0.012 * scale, 6, 12, Math.PI), metalMaterial);
+    mesh.position.set(x, y, z);
+    mesh.rotation.z = Math.PI;
+    group.add(mesh);
+    return mesh;
+  };
+
+  if (['ak47', 'm4a1', 'awp'].includes(id)) {
+    const awp = id === 'awp';
+    const m4 = id === 'm4a1';
+    // Top rail teeth and handguard ribs remain separate meshes so the silhouette
+    // reads as hardware rather than a single colored box.
+    for (let i = 0; i < 8; i += 1) part(0.21, 0.022, 0.035, metalMaterial, 0, 0.105, -0.32 + i * 0.075);
+    for (let i = 0; i < 5; i += 1) part(0.17, 0.018, 0.035, accentMaterial, 0, 0.09, -0.62 + i * 0.07);
+    for (let i = 0; i < 3; i += 1) part(0.012, 0.17, 0.025, metalMaterial, 0.071, -0.18, -0.09 + i * 0.055, { rotation: [-0.18, 0, 0] });
+    part(0.2, 0.19, 0.035, metalMaterial, 0, -0.015, 0.61);
+    guard(0, -0.12, 0.08, 1);
+    group.userData.trigger = part(0.025, 0.07, 0.025, metalMaterial, 0, -0.11, 0.08, { rotation: [-0.25, 0, 0] });
+    group.userData.bolt = part(0.08, 0.045, 0.12, metalMaterial, 0.12, 0.04, 0.12);
+    for (const z of [-0.95, -0.72]) cyl(0.04, 0.025, metalMaterial, 0, 0.035, z);
+    screw(-0.101, 0.03, -0.18); screw(0.101, 0.03, 0.18);
+    if (awp) {
+      cyl(0.052, 0.012, metalMaterial, 0, 0.18, -0.305);
+      cyl(0.04, 0.014, metalMaterial, 0, 0.18, 0.135);
+      part(0.04, 0.04, 0.04, metalMaterial, -0.11, -0.34, -0.72);
+      part(0.04, 0.04, 0.04, metalMaterial, 0.11, -0.34, -0.72);
+      for (let i = 0; i < 4; i += 1) part(0.04, 0.018, 0.035, metalMaterial, 0, 0.245, -0.22 + i * 0.09);
+    } else if (m4) {
+      if (suppressed) for (const z of [-1.0, -1.2]) cyl(0.052, 0.025, metalMaterial, 0, 0.035, z);
+      part(0.04, 0.055, 0.04, metalMaterial, 0, 0.15, -0.42);
+    } else {
+      cyl(0.038, 0.12, metalMaterial, 0, 0.035, -1.14);
+      part(0.04, 0.055, 0.04, metalMaterial, 0, 0.15, -0.42);
+    }
+  } else if (id === 'knife') {
+    for (let i = 0; i < 4; i += 1) part(0.09, 0.015, 0.025, metalMaterial, 0, -0.02, 0.06 + i * 0.045);
+    part(0.012, 0.018, 0.5, accentMaterial, 0.041, 0.04, -0.34);
+    screw(-0.12, 0.01, 0, 0.8); screw(0.12, 0.01, 0, 0.8);
+  } else {
+    const deagle = id === 'deagle';
+    const usp = id === 'usp';
+    const slideWidth = deagle ? 0.17 : 0.15;
+    for (let i = 0; i < (deagle ? 7 : 5); i += 1) {
+      part(0.012, 0.055, 0.018, metalMaterial, slideWidth / 2 + 0.002, 0.035, -0.18 + i * 0.035);
+    }
+    guard(0, -0.11, -0.02, 0.72);
+    group.userData.trigger = part(0.025, 0.065, 0.025, metalMaterial, 0, -0.1, -0.02, { rotation: [-0.2, 0, 0] });
+    group.userData.hammer = part(0.04, 0.07, 0.04, metalMaterial, 0, 0.1, 0.18, { rotation: [-0.4, 0, 0] });
+    const magazineBase = part(deagle ? 0.13 : 0.12, 0.025, 0.15, metalMaterial, 0, deagle ? -0.35 : -0.34, 0.1);
+    group.userData.magazine = magazineBase;
+    for (const side of [-1, 1]) {
+      part(0.012, 0.16, 0.1, accentMaterial, side * (slideWidth / 2 - 0.01), -0.2, 0.1, { rotation: [0.18, 0, 0] });
+      screw(side * (slideWidth / 2 + 0.002), -0.2, 0.1, 0.65);
+    }
+    part(0.035, 0.035, 0.04, metalMaterial, 0, 0.15, deagle ? -0.22 : -0.18);
+    if (deagle) for (let i = 0; i < 3; i += 1) part(0.04, 0.012, 0.025, metalMaterial, 0, 0.145, -0.22 + i * 0.06);
+    if (usp) part(0.04, 0.025, 0.08, metalMaterial, 0, -0.07, -0.25);
+  }
+  group.userData.detailLevel = 'high';
 }
 
 /** Build a first-person low-poly weapon pointing down -Z. */
@@ -164,7 +259,7 @@ export function createWeaponModel(id, colors = {}, suppressed = false) {
   const rifle = ['ak47', 'm4a1', 'awp'].includes(id);
 
   if (id === 'knife') {
-    box(group, 0.085, 0.085, 0.3, body, 0, -0.02, 0.16);
+    box(group, 0.085, 0.085, 0.3, body, 0, -0.02, 0.16, { bevel: true, radius: 0.015 });
     box(group, 0.22, 0.045, 0.07, metal, 0, 0.01, 0.0, { metalness: 0.65 });
     box(group, 0.075, 0.13, 0.62, accent, 0, 0.04, -0.34, { metalness: 0.55 });
     const tip = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.2, 4), material(accent, 0.55));
@@ -176,10 +271,12 @@ export function createWeaponModel(id, colors = {}, suppressed = false) {
     muzzleZ = -0.82;
   } else if (rifle) {
     const length = id === 'awp' ? 0.95 : 0.62;
-    box(group, 0.19, 0.17, length, body, 0, 0, id === 'awp' ? -0.08 : 0);
-    box(group, 0.16, 0.13, id === 'awp' ? 0.65 : 0.42, accent, 0, 0.015, id === 'awp' ? -0.72 : -0.48);
-    box(group, 0.17, 0.16, 0.34, body, 0, -0.015, 0.43);
-    box(group, 0.13, 0.26, 0.17, metal, 0, -0.19, -0.04, { rotation: [-0.18, 0, 0], metalness: 0.3 });
+    box(group, 0.19, 0.17, length, body, 0, 0, id === 'awp' ? -0.08 : 0, { bevel: true, radius: 0.025 });
+    box(group, 0.16, 0.13, id === 'awp' ? 0.65 : 0.42, accent, 0, 0.015, id === 'awp' ? -0.72 : -0.48, { bevel: true, radius: 0.02 });
+    box(group, 0.17, 0.16, 0.34, body, 0, -0.015, 0.43, { bevel: true, radius: 0.022 });
+    const magazine = box(group, 0.13, 0.26, 0.17, metal, 0, -0.19, -0.04, { rotation: [-0.18, 0, 0], metalness: 0.3 });
+    magazine.name = 'weapon-magazine';
+    group.userData.magazine = magazine;
     box(group, 0.11, 0.23, 0.13, body, 0, -0.17, 0.2, { rotation: [0.25, 0, 0] });
     cylinder(group, 0.026, id === 'awp' ? 0.72 : 0.46, metal, 0, 0.035, id === 'awp' ? -1.12 : -0.88, { metalness: 0.7 });
     box(group, 0.055, 0.09, 0.12, metal, 0, 0.14, -0.12, { metalness: 0.6 });
@@ -198,14 +295,23 @@ export function createWeaponModel(id, colors = {}, suppressed = false) {
   } else {
     const deagle = id === 'deagle';
     const glock = id === 'glock';
-    box(group, deagle ? 0.17 : 0.15, deagle ? 0.17 : 0.14, deagle ? 0.48 : 0.4, body, 0, 0, -0.04);
+    const slide = box(group, deagle ? 0.17 : 0.15, deagle ? 0.17 : 0.14, deagle ? 0.48 : 0.4, body, 0, 0, -0.04, { bevel: true, radius: 0.018 });
+    slide.name = 'weapon-slide';
+    group.userData.slide = slide;
     box(group, 0.12, 0.07, 0.3, accent, 0, 0.1, -0.08);
     cylinder(group, deagle ? 0.032 : 0.025, deagle ? 0.32 : 0.25, metal, 0, 0.025, deagle ? -0.42 : -0.36, { metalness: 0.7 });
-    box(group, 0.12, 0.27, 0.14, body, 0, -0.2, 0.1, { rotation: [0.18, 0, 0] });
+    box(group, 0.12, 0.27, 0.14, body, 0, -0.2, 0.1, { rotation: [0.18, 0, 0], bevel: true, radius: 0.018 });
     box(group, 0.1, 0.04, 0.16, metal, 0, -0.09, -0.02, { metalness: 0.5 });
     if (glock) box(group, 0.04, 0.06, 0.12, metal, 0, -0.04, -0.25);
     addHands(group, colors, false);
     muzzleZ = deagle ? -0.6 : -0.51;
+  }
+  addWeaponDetails(group, id, { body, accent, metal }, suppressed);
+  for (const key of ['slide', 'magazine', 'bolt', 'trigger', 'hammer']) {
+    const part = group.userData[key];
+    if (!part) continue;
+    part.userData.basePosition = part.position.clone();
+    part.userData.baseRotation = part.rotation.clone();
   }
   group.userData.muzzlePosition = new THREE.Vector3(0, 0.035, muzzleZ);
   return group;

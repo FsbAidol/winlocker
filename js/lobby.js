@@ -1,6 +1,7 @@
 import { ProfileStore } from './profile-store.js';
 import { validateCatalog } from './catalog.js';
 import { $, escapeHtml } from './core/utils.js';
+import { skinArt } from './skin-art.js';
 
 const state = {
   catalog: null,
@@ -16,6 +17,38 @@ const state = {
 };
 let currentGame = null;
 let audioContext = null;
+
+function equippedItem(weapon) {
+  const uid = state.profile?.equipped?.[weapon];
+  return state.profile?.inventory?.find((item) => item.uid === uid) || null;
+}
+
+function weaponArt(weapon, item = null) {
+  const definition = state.catalog?.weapons?.[weapon];
+  const colors = item?.colors && Object.keys(item.colors).length ? item.colors : definition?.colors;
+  return skinArt({
+    weapon,
+    name: item?.name || definition?.name || weapon,
+    colors,
+  });
+}
+
+function updateLoadoutPreview() {
+  const container = $('loadout-preview');
+  if (!container || !state.catalog) return;
+  const render = (slot, weapon) => {
+    const definition = state.catalog.weapons[weapon];
+    if (!definition) return '';
+    const item = equippedItem(weapon);
+    return `<div class="loadout-preview-item">
+      <span class="loadout-slot">${slot === 'primary' ? 'ОСНОВНОЕ' : 'ПИСТОЛЕТ'}</span>
+      <div class="loadout-art">${weaponArt(weapon, item)}</div>
+      <strong>${escapeHtml(item?.name || definition.name)}</strong>
+      <small>${escapeHtml(definition.name)}${item ? ' · скин экипирован' : ' · стандартная расцветка'}</small>
+    </div>`;
+  };
+  container.innerHTML = render('primary', state.config.primary) + render('secondary', state.config.secondary);
+}
 
 function toast(message, error = false) {
   const node = document.createElement('div');
@@ -36,6 +69,7 @@ function updateProfileUI() {
   $('storage-status').textContent = state.store.mode === 'php' ? 'PHP API · JSON' : 'LocalStorage · офлайн';
   $('storage-status').classList.toggle('local', state.store.mode !== 'php');
   if ($('tab-inventory').classList.contains('active')) renderInventory();
+  updateLoadoutPreview();
 }
 
 function switchTab(tab) {
@@ -54,6 +88,7 @@ function renderLoadouts() {
   secondary.innerHTML = Object.entries(state.catalog.weapons)
     .filter(([, weapon]) => weapon.slot === 'secondary')
     .map(([id, weapon]) => `<option value="${escapeHtml(id)}" ${id === state.config.secondary ? 'selected' : ''}>${escapeHtml(weapon.name)} · $${weapon.price}</option>`).join('');
+  updateLoadoutPreview();
 }
 
 function drawMapPreview(canvas, map) {
@@ -111,6 +146,7 @@ function renderCases() {
   $('case-cards').innerHTML = state.catalog.cases.map((caseDefinition, index) => `
     <article class="case-card vgui-panel">
       <span class="case-number">CASE // 0${index + 1}</span><h2>${escapeHtml(caseDefinition.name)}</h2>
+      <div class="case-card-art">${caseDefinition.items.slice(0, 3).map((item) => skinArt(item, { compact: true })).join('')}</div>
       <p>${escapeHtml(caseDefinition.description)}</p>
       <div class="case-card-footer"><div class="case-price">${caseDefinition.price}<small>CS Coins</small></div><button class="btn" data-open-case="${escapeHtml(caseDefinition.id)}">Открыть</button></div>
     </article>`).join('');
@@ -141,9 +177,10 @@ function renderInventory() {
     const equipped = state.profile.equipped[item.weapon] === item.uid;
     const weaponName = state.catalog.weapons[item.weapon]?.name || item.weapon;
     return `<article class="inventory-card ${equipped ? 'equipped' : ''}" style="--rarity:${rarity.color}">
+      <div class="skin-preview">${skinArt(item)}</div>
       <div class="inventory-weapon">${escapeHtml(weaponName)}</div><div class="inventory-name">${escapeHtml(item.name)}</div>
-      <div class="inventory-rarity">${escapeHtml(rarity.name)}</div>
-      <div class="inventory-card-footer">${equipped ? '<span class="equipped-label">✓ ЭКИПИРОВАН</span>' : `<button class="btn" data-equip="${escapeHtml(item.uid)}">Экипировать</button>`}<span class="muted">${escapeHtml(item.caseId)}</span></div>
+      <div class="inventory-rarity">${escapeHtml(rarity.name)} · ${escapeHtml(item.caseId)}</div>
+      <div class="inventory-card-footer">${equipped ? '<span class="equipped-label">✓ ЭКИПИРОВАН</span>' : `<button class="btn" data-equip="${escapeHtml(item.uid)}">Экипировать</button>`}<span class="muted">${escapeHtml(item.itemId)}</span></div>
     </article>`;
   }).join('');
 }
@@ -204,7 +241,7 @@ function animateRoulette(caseDefinition, drop) {
   const items = Array.from({ length: count }, (_, index) => index === finalIndex ? drop : caseDefinition.items[Math.floor(Math.random() * caseDefinition.items.length)]);
   strip.innerHTML = items.map((item) => {
     const rarity = state.catalog.rarities[item.rarity] || { color: '#8a927d', name: item.rarity };
-    return `<div class="roulette-item" style="--rarity:${rarity.color}"><span class="roulette-gun"></span><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(rarity.name)}</small></div>`;
+    return `<div class="roulette-item" style="--rarity:${rarity.color}"><div class="roulette-art">${skinArt(item, { compact: true })}</div><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(rarity.name)}</small></div>`;
   }).join('');
   const firstOffset = viewport.clientWidth / 2 - itemWidth / 2;
   const target = firstOffset - finalIndex * stride;
@@ -247,7 +284,7 @@ function showCaseResult(caseDefinition, drop) {
   const result = $('case-result');
   result.hidden = false;
   result.style.setProperty('--rarity', rarity.color);
-  result.innerHTML = `<strong>${escapeHtml(rarity.name)}</strong><span>${escapeHtml(drop.name)}</span>`;
+  result.innerHTML = `<div class="case-result-art">${skinArt(drop)}</div><strong>${escapeHtml(rarity.name)}</strong><span>${escapeHtml(drop.name)}</span><small>${escapeHtml(state.catalog.weapons[drop.weapon]?.name || drop.weapon)}</small>`;
   $('roulette-status').textContent = 'Предмет добавлен в инвентарь';
   $('case-again').hidden = state.profile.balance < caseDefinition.price;
   $('case-to-inventory').hidden = false;
@@ -396,8 +433,8 @@ function bindEvents() {
   }));
   $('difficulty').addEventListener('change', (event) => { state.config.difficulty = event.target.value; updateDeploySummary(); });
   $('bot-count').addEventListener('change', (event) => { state.config.botCount = Number(event.target.value); updateDeploySummary(); });
-  $('loadout-primary').addEventListener('change', (event) => { state.config.primary = event.target.value; });
-  $('loadout-secondary').addEventListener('change', (event) => { state.config.secondary = event.target.value; });
+  $('loadout-primary').addEventListener('change', (event) => { state.config.primary = event.target.value; updateLoadoutPreview(); });
+  $('loadout-secondary').addEventListener('change', (event) => { state.config.secondary = event.target.value; updateLoadoutPreview(); });
   $('map-cards').addEventListener('click', (event) => {
     const card = event.target.closest('[data-map]');
     if (!card) return;

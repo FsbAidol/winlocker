@@ -52,6 +52,7 @@ data/catalog.json           Оружие, rarity, кейсы, шансы и ка
 js/lobby.js                 UI-контроллер лобби и lifecycle матча
 js/catalog.js               Валидация каталога до рендера
 js/profile-store.js         PHP/localStorage профиль и очередь мутаций
+js/skin-art.js              Процедурные SVG-иллюстрации скинов для UI
 js/core/utils.js            DOM, escaping, IDs и resource utilities
 js/game.js                  Game API, combat, bots, match flow и HUD
 js/game/physics.js          Коллизии, swept vertical movement, LOS
@@ -84,4 +85,4 @@ npm test
 npm run check
 ```
 
-`npm test` проверяет сохранение профиля, валидацию каталога, физику, A*, yaw, pause-clock, friendly-fire и перезарядку. `npm run check` проверяет синтаксис JS и PHP. Для дополнительной проверки API через PHP.WASM можно использовать dev-зависимость `@php-wasm/node`; для production нужен нативный PHP HTTP-сервер.
+`npm test` проверяет сохранение профиля, валидацию каталога, физику, A*, yaw, pause-clock, friendly-fire, перезарядку, SVG-арт скинов и 3D-модели оружия (14 тестов). `npm run check` проверяет синтаксис всех JS-модулей и PHP. Скины имеют векторные изображения, названия в инвентаре/кейсе/HUD, анимации viewmodel и детализированные low-poly модели. Для дополнительной проверки API через PHP.WASM можно использовать dev-зависимость `@php-wasm/node`; для production нужен нативный PHP HTTP-сервер.

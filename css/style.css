@@ -165,6 +165,44 @@ select {
 .empty-state { grid-column: 1 / -1; padding: 50px 20px; text-align: center; border: 2px dashed #59684e; color: #aeb9a0; }
 .empty-state strong { display: block; color: var(--amber); font-size: 18px; margin-bottom: 8px; }
 
+/* Skin artwork and loadout previews */
+.skin-art { display: block; width: 100%; height: 100%; overflow: visible; }
+.skin-preview, .loadout-art, .case-result-art, .case-card-art > .skin-art, .roulette-art {
+  background: radial-gradient(ellipse at center, rgba(217, 196, 154, .14), rgba(23, 27, 20, .72) 72%);
+  border: 1px solid rgba(105, 120, 93, .65);
+}
+.skin-preview { height: 112px; margin: -4px -4px 11px; overflow: hidden; position: relative; }
+.skin-preview::after, .case-result-art::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, .12) 45%, transparent 62%);
+  transform: translateX(-120%); transition: transform .45s ease;
+}
+.inventory-card:hover .skin-preview::after, .case-result:hover .case-result-art::after { transform: translateX(120%); }
+.skin-preview .skin-art { transition: transform .2s ease, filter .2s ease; }
+.inventory-card:hover .skin-preview .skin-art { transform: translateX(3px) scale(1.035); filter: brightness(1.12); }
+.inventory-card { transition: transform .16s ease, border-color .16s ease; }
+.inventory-card:hover { transform: translateY(-2px); border-color: var(--rarity); }
+.inventory-card-footer .muted { max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.case-card { min-height: 390px; }
+.case-card-art { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; height: 82px; margin: 10px 0; }
+.case-card-art > .skin-art { min-width: 0; padding: 2px; }
+.loadout-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.loadout-preview-item { min-width: 0; padding: 8px; background: rgba(40, 46, 34, .58); border: 1px solid #59684e; }
+.loadout-slot { display: block; color: var(--amber); font-size: 8px; letter-spacing: 1px; }
+.loadout-art { height: 72px; margin: 6px 0; overflow: hidden; }
+.loadout-preview-item strong { display: block; overflow: hidden; color: #fff3d0; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.loadout-preview-item small { display: block; margin-top: 4px; color: #aeb9a0; font-size: 8px; line-height: 1.35; }
+.roulette-art { width: 100%; height: 48px; flex: 0 0 48px; overflow: hidden; }
+.roulette-item { gap: 4px; padding: 5px; }
+.roulette-item strong { font-size: 10px; }
+.case-result-art { height: 150px; max-width: 430px; margin: 0 auto 10px; overflow: hidden; position: relative; }
+.case-result-art .skin-art { animation: skin-arrive .45s cubic-bezier(.2, .8, .2, 1) both; }
+.case-result small { display: block; margin-top: 5px; color: #aeb9a0; font-size: 10px; }
+@keyframes skin-arrive { from { opacity: 0; transform: translateY(12px) scale(.92); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .skin-preview::after, .case-result-art::after, .skin-preview .skin-art, .inventory-card, .case-result-art .skin-art { animation: none; transition: none; }
+}
+
 /* Case roulette */
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 50;
@@ -256,6 +294,7 @@ select {
 .weapon-icon { width: 58px; height: 25px; display: grid; place-items: center; color: var(--amber); }
 .weapon-icon svg { display: block; width: 100%; height: 100%; fill: currentColor; }
 .weapon-name { color: #d7ddca; font-size: 12px; text-transform: uppercase; }
+.hud-skin-name { max-width: 210px; margin: 3px 0 0 auto; overflow: hidden; color: var(--amber); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .ammo-row { display: flex; justify-content: flex-end; align-items: baseline; gap: 7px; color: #aeb9a0; }
 .ammo-row strong { color: var(--amber); font-size: 38px; line-height: 1.1; }.ammo-row span { font-size: 17px; }
 .match-money { color: #9fc66d; font-size: 18px; font-weight: bold; margin-top: 4px; }
@@ -295,4 +334,10 @@ select {
   .lobby-main, .lobby-footer { width: calc(100% - 24px); }.lobby-main { padding-top: 20px; }.topbar { padding: 10px; }.brand-subtitle { display: none; }.brand-title { font-size: 17px; }.brand-mark { width: 36px; height: 36px; font-size: 18px; }.profile-strip { gap: 10px; }.profile-stat strong { font-size: 14px; }.storage-status { display: none; }
   .section-heading { align-items: start; gap: 10px; }.section-heading h1 { font-size: 25px; }.server-chip, .balance-callout { font-size: 9px; padding: 7px; }.map-cards { grid-template-columns: 1fr; }.map-card canvas { height: 150px; }.config-row { grid-template-columns: 1fr; }.deploy-bar { align-items: stretch; flex-direction: column; }.btn-deploy { min-width: 0; width: 100%; }.inventory-toolbar { align-items: start; flex-direction: column; }.inventory-toolbar .muted { text-align: left; }.lobby-footer { flex-direction: column; gap: 7px; }
   .buy-categories { grid-template-columns: 1fr; max-height: 65vh; overflow: auto; }.buy-header { flex-wrap: wrap; }.buy-header > div:nth-child(2) { margin-left: 0; }.radar-panel { transform: scale(.72); transform-origin: top left; }.killfeed { width: 52vw; }.score-panel { top: 12px; min-width: 150px; padding: 6px; }.health-panel { transform: scale(.8); transform-origin: bottom left; }.ammo-panel { transform: scale(.8); transform-origin: bottom right; }.case-modal { padding: 14px; }.roulette-item { width: 90px; flex-basis: 90px; }.roulette-strip { gap: 6px; }
+}
+@media (max-width: 700px) {
+  .loadout-preview { grid-template-columns: 1fr; }
+  .loadout-art { height: 90px; }
+  .case-card { min-height: 350px; }
+  .skin-preview { height: 130px; }
 }

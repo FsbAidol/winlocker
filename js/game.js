@@ -61,6 +61,11 @@ export class Game {
     this.mouseDown = false;
     this.scoped = false;
     this.recoil = 0;
+    this.viewmodelTime = 0;
+    this.switchElapsed = 1;
+    this.switchDuration = 0.28;
+    this.fireKick = 0;
+    this.meleeKick = 0;
     this.recoilRecovery = { pitch: 0, yaw: 0 };
     this.sprayIndex = 0;
     this.lastShotTime = -Infinity;
@@ -345,7 +350,7 @@ export class Game {
       weapon, difficulty, nextShot: 0, nextThink: 0, respawnAt: 0, target: null,
       hasLOS: false, path: [], pathTarget: null, pathTime: 0, strafe: Math.random() > .5 ? 1 : -1,
       strafeTime: 0, stuckTime: 0, kills: 0,
-      walkPhase: Math.random() * Math.PI * 2, deathTime: 0, deathDuration: 0.7,
+      walkPhase: Math.random() * Math.PI * 2, recoil: 0, deathTime: 0, deathDuration: 0.7,
       deathDirection: Math.random() > 0.5 ? 1 : -1, pauseUntil: 0,
     };
     for (const hitbox of group.userData.hitboxes) {
@@ -377,6 +382,8 @@ export class Game {
     this.recoilRecovery.yaw = 0;
     this.sprayIndex = 0;
     this.lastShotTime = -Infinity;
+    this.fireKick = 0;
+    this.meleeKick = 0;
   }
 
   switchWeapon(slot, force = false) {
@@ -393,13 +400,16 @@ export class Game {
     const state = this.ensureWeapon(id);
     state.reloading = false;
     this.buildViewmodel(id);
+    this.switchElapsed = 0;
+    this.fireKick = 0;
+    this.meleeKick = 0;
     this.sound.switch();
     this.updateHUD();
   }
 
   getEquippedSkin(id) {
-    const uid = this.profile.equipped?.[id];
-    return this.profile.inventory?.find((item) => item.uid === uid) || null;
+    const uid = this.profile?.equipped?.[id];
+    return this.profile?.inventory?.find((item) => item.uid === uid) || null;
   }
 
   buildViewmodel(id) {
@@ -412,11 +422,12 @@ export class Game {
     const rifle = ['ak47', 'm4a1', 'awp'].includes(id);
     this.viewModelBase = id === 'knife'
       ? new THREE.Vector3(0.28, -0.22, -1.0)
-      : new THREE.Vector3(rifle ? 0.30 : 0.28, rifle ? -0.24 : -0.22, rifle ? -1.35 : -1.05);
+      : new THREE.Vector3(rifle ? 0.30 : 0.28, rifle ? -0.24 : -0.22, rifle ? -1.42 : -1.15);
     this.viewModel.position.copy(this.viewModelBase);
-    this.viewModel.scale.setScalar(id === 'awp' ? 0.58 : rifle ? 0.66 : id === 'knife' ? 0.68 : 0.72);
+    this.viewModel.scale.setScalar(id === 'awp' ? 0.56 : rifle ? 0.62 : id === 'knife' ? 0.64 : 0.64);
     this.viewModel.rotation.order = 'YXZ';
-    this.viewModel.rotation.y = -0.08;
+    this.viewModelYaw = id === 'knife' ? 0.55 : rifle ? 0.72 : 0.85;
+    this.viewModel.rotation.y = this.viewModelYaw;
     this.muzzleFlash = new THREE.Mesh(
       new THREE.SphereGeometry(id === 'awp' ? 0.09 : 0.065, 5, 4),
       new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.9 }),
@@ -712,6 +723,7 @@ export class Game {
     if (state.ammo <= 0) { this.sound.empty(); this.startReload(); return; }
     state.ammo -= 1;
     state.nextShot = now + 60 / definition.rpm;
+    this.fireKick = 1;
     this.recoil = Math.min(0.2, this.recoil + definition.recoil);
     this.sound.shot(this.currentWeapon, state.suppressed);
     if (this.muzzleFlash) {
@@ -762,6 +774,7 @@ export class Game {
     const state = this.currentState;
     if (!state || now < state.nextShot) return;
     state.nextShot = now + 60 / this.currentDefinition.rpm;
+    this.meleeKick = 1;
     this.recoil = 0.08;
     this.sound.switch();
     const direction = this.camera.getWorldDirection(new THREE.Vector3());
@@ -986,6 +999,12 @@ export class Game {
   }
 
   updateBot(bot, dt, now) {
+    bot.recoil = Math.max(0, (bot.recoil || 0) - dt * 8);
+    const weapon = bot.group.userData.weapon;
+    if (weapon) {
+      weapon.position.z = -0.28 + bot.recoil * 0.06;
+      weapon.rotation.x = bot.recoil * 0.08;
+    }
     if (now < (bot.pauseUntil || 0)) {
       const damping = Math.exp(-dt * 10);
       bot.velocity.x *= damping;
@@ -1063,6 +1082,7 @@ export class Game {
     if (bot.target.ref.team === bot.team) return;
     const difficultyScale = bot.difficulty === 'easy' ? 1.8 : bot.difficulty === 'hard' ? 0.65 : 1;
     bot.nextShot = now + (60 / definition.rpm) * difficultyScale * (1.4 + Math.random());
+    bot.recoil = 1;
     const origin = bot.pos.clone().add(new THREE.Vector3(0, 1.55, 0));
     const headAttempt = Math.random() < (bot.difficulty === 'hard' ? 0.16 : 0.06);
     const targetPosition = this.botTargetPosition(bot.target, headAttempt);
@@ -1190,6 +1210,7 @@ export class Game {
     this.mouseDown = false;
     this.resetRecoil();
     this.cancelReload();
+    this.switchElapsed = this.switchDuration;
     $('death-screen').hidden = true;
     this.camera.position.set(player.pos.x, player.pos.y + 1.65, player.pos.z);
     this.camera.rotation.set(0, this.getSpawnYaw(player.pos), 0);
@@ -1213,6 +1234,7 @@ export class Game {
     bot.target = null;
     bot.hasLOS = false;
     bot.pauseUntil = 0;
+    bot.recoil = 0;
     bot.nextThink = now;
     bot.strafeTime = 0;
     bot.stuckTime = 0;
@@ -1305,6 +1327,12 @@ export class Game {
     $('player-armor').textContent = Math.ceil(this.player.armor);
     $('weapon-icon').innerHTML = weaponIconMarkup(this.currentWeapon);
     $('weapon-name').textContent = definition?.name || '';
+    const skinLabel = $('hud-skin-name');
+    const equippedSkin = this.getEquippedSkin(this.currentWeapon);
+    if (skinLabel) {
+      skinLabel.textContent = equippedSkin?.name || '';
+      skinLabel.hidden = !equippedSkin;
+    }
     $('ammo-mag').textContent = this.currentWeapon === 'knife' ? '∞' : state?.ammo ?? 0;
     $('ammo-reserve').textContent = this.currentWeapon === 'knife' ? '—' : state?.reserve ?? 0;
     $('match-money').textContent = `$${this.player.money}`;
@@ -1360,28 +1388,66 @@ export class Game {
 
   updateViewmodel(dt, now) {
     if (!this.viewModel) return;
+    const active = !this.paused && !this.buyOpen && !this.matchEnded && !this.destroyed;
+    if (active) {
+      this.viewmodelTime = (this.viewmodelTime || 0) + dt;
+      const switchDuration = this.switchDuration || 0.28;
+      this.switchElapsed = Math.min(switchDuration, (this.switchElapsed ?? switchDuration) + dt);
+      this.fireKick = Math.max(0, (this.fireKick || 0) - dt * 8);
+      this.meleeKick = Math.max(0, (this.meleeKick || 0) - dt * 5);
+    }
     if (this.muzzleFlash && now >= this.muzzleFlashUntil) this.muzzleFlash.visible = false;
     const state = this.currentState;
     const clockNow = this.pauseStartedAt ?? now;
-    const canFinishReload = !this.paused && !this.buyOpen && !this.matchEnded && this.player?.alive;
+    const canFinishReload = active && this.player?.alive;
     if (state?.reloading && canFinishReload && clockNow >= state.reloadEnd) this.finishReload();
-    const speed = Math.hypot(this.player.velocity.x, this.player.velocity.z);
-    const bob = Math.sin(now * 11) * Math.min(0.018, speed * 0.003);
+    const speed = this.player?.velocity ? Math.hypot(this.player.velocity.x, this.player.velocity.z) : 0;
+    const bob = active ? Math.sin((this.viewmodelTime || 0) * 11) * Math.min(0.018, speed * 0.003) : 0;
+    const idle = active ? Math.sin((this.viewmodelTime || 0) * 1.8) * 0.004 : 0;
     let reloadOffset = 0;
     let reloadRotation = 0;
+    let reloadProgress = 0;
     if (state?.reloading && this.currentDefinition) {
-      const progress = clamp(1 - (state.reloadEnd - clockNow) / this.currentDefinition.reload, 0, 1);
-      reloadOffset = -Math.sin(progress * Math.PI) * 0.28;
-      reloadRotation = Math.sin(progress * Math.PI) * 0.75;
+      reloadProgress = clamp(1 - (state.reloadEnd - clockNow) / this.currentDefinition.reload, 0, 1);
+      const arc = Math.sin(reloadProgress * Math.PI);
+      reloadOffset = -arc * 0.24;
+      reloadRotation = arc * 0.65;
     }
-    this.recoil = Math.max(0, this.recoil - dt * 0.16);
+    const switchDuration = this.switchDuration || 0.28;
+    const switchRemaining = 1 - clamp((this.switchElapsed ?? switchDuration) / switchDuration, 0, 1);
+    const switchOffset = switchRemaining * switchRemaining * 0.32;
+    const switchTilt = switchRemaining * 0.45;
+    const fireKick = this.fireKick || 0;
+    const meleeKick = this.meleeKick || 0;
+    this.recoil = active ? Math.max(0, (this.recoil || 0) - dt * 0.16) : (this.recoil || 0);
     this.viewModel.position.set(
-      this.viewModelBase.x + bob,
-      this.viewModelBase.y + Math.abs(bob) * 0.7 + reloadOffset,
-      this.viewModelBase.z + this.recoil * 0.8,
+      this.viewModelBase.x + bob + idle + switchRemaining * 0.08,
+      this.viewModelBase.y + Math.abs(bob) * 0.7 + reloadOffset - switchOffset + meleeKick * 0.03,
+      this.viewModelBase.z + this.recoil * 0.8 + fireKick * 0.07 - meleeKick * 0.12,
     );
-    this.viewModel.rotation.x = this.recoil * 1.8 + reloadRotation * 0.25;
-    this.viewModel.rotation.z = reloadRotation;
+    this.viewModel.rotation.x = this.recoil * 1.8 + reloadRotation * 0.25 + fireKick * 0.12 + switchTilt * 0.3;
+    this.viewModel.rotation.y = this.viewModelYaw + idle * 2 + switchRemaining * 0.18;
+    this.viewModel.rotation.z = reloadRotation + meleeKick * 0.65 + switchRemaining * 0.25;
+
+    const parts = this.viewModel.children[0]?.userData;
+    if (parts?.slide?.userData.basePosition) {
+      parts.slide.position.z = parts.slide.userData.basePosition.z + fireKick * 0.045;
+    }
+    if (parts?.bolt?.userData.basePosition) {
+      parts.bolt.position.z = parts.bolt.userData.basePosition.z + fireKick * 0.06;
+    }
+    if (parts?.magazine?.userData.basePosition) {
+      const base = parts.magazine.userData.basePosition;
+      const arc = Math.sin(reloadProgress * Math.PI);
+      parts.magazine.position.y = base.y - arc * 0.22;
+      parts.magazine.rotation.z = (parts.magazine.userData.baseRotation?.z || 0) + arc * 0.25;
+    }
+    if (parts?.trigger?.userData.baseRotation) {
+      parts.trigger.rotation.x = parts.trigger.userData.baseRotation.x + fireKick * 0.35;
+    }
+    if (parts?.hammer?.userData.baseRotation) {
+      parts.hammer.rotation.x = parts.hammer.userData.baseRotation.x - fireKick * 0.45;
+    }
   }
 
   update(dt, now) {

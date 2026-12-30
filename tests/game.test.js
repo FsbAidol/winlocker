@@ -49,8 +49,8 @@ test('damage direction identifies front, back and both sides', () => {
   assert.equal(direction(0, 5).sector, 'back');
   assert.equal(direction(5, 0).sector, 'right');
   assert.equal(direction(-5, 0).sector, 'left');
-  assert.equal(direction(5, -1).label, 'СПРАВА');
-  assert.equal(direction(-5, 1).label, 'СЛЕВА');
+  assert.ok(direction(5, -1).angle > 0);
+  assert.ok(direction(-5, 1).angle < 0);
 });
 
 test('inspection eases in, holds and eases back out', () => {

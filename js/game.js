@@ -754,16 +754,16 @@ export class Game {
     forward.y = 0;
     if (forward.lengthSq() < 0.001) forward.set(0, 0, -1);
     forward.normalize();
-    if (relative.lengthSq() < 0.000001) return { angle: 0, sector: 'front', label: 'СПЕРЕДИ' };
+    if (relative.lengthSq() < 0.000001) return { angle: 0, sector: 'front' };
     relative.normalize();
     const right = new THREE.Vector3().crossVectors(forward, UP).normalize();
     const angle = Math.atan2(relative.dot(right), relative.dot(forward));
     const absolute = Math.abs(angle);
-    if (absolute <= Math.PI / 4) return { angle, sector: 'front', label: 'СПЕРЕДИ' };
-    if (absolute >= Math.PI * 3 / 4) return { angle, sector: 'back', label: 'СЗАДИ' };
+    if (absolute <= Math.PI / 4) return { angle, sector: 'front' };
+    if (absolute >= Math.PI * 3 / 4) return { angle, sector: 'back' };
     return angle > 0
-      ? { angle, sector: 'right', label: 'СПРАВА' }
-      : { angle, sector: 'left', label: 'СЛЕВА' };
+      ? { angle, sector: 'right' }
+      : { angle, sector: 'left' };
   }
 
   showDamageDirection(attacker) {
@@ -786,10 +786,7 @@ export class Game {
     const direction = this.getDamageDirection();
     if (direction) {
       marker.style.setProperty('--damage-angle', `${direction.angle}rad`);
-      marker.style.setProperty('--damage-counter-angle', `${-direction.angle}rad`);
       marker.dataset.direction = direction.sector;
-      const label = marker.querySelector('.damage-direction-label');
-      if (label) label.textContent = direction.label;
     }
     this.damageDirectionTime = Math.max(0, this.damageDirectionTime - dt);
     marker.style.opacity = String(clamp(this.damageDirectionTime / 0.55, 0, 1));

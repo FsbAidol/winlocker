@@ -266,7 +266,7 @@ select {
 .damage-direction i {
   position: absolute; left: 50%; top: 0; width: 110px; height: 60px;
   transform: translateX(-50%); border: 7px solid transparent; border-top-color: rgba(255, 65, 55, .9);
-  border-radius: 50%; filter: drop-shadow(0 0 7px rgba(255, 45, 30, .85));
+  border-radius: 50%;
 }
 .damage-direction i::after {
   content: ""; position: absolute; left: 50%; top: -17px; transform: translateX(-50%);
